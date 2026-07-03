@@ -1,9 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
-import net from 'node:net';
-import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
@@ -19,13 +15,11 @@ import {
   type CliContext,
 } from 'electron-ota';
 
+import { ADMIN_TOKEN, startCloudApi } from '../helpers/cloud-server';
 import { Harness, readEvents, waitFor } from '../helpers/harness';
 import { rendererFiles } from '../helpers/publish';
 
 type G = typeof globalThis & { __updater: ElectronOtaUpdater };
-
-const require_ = createRequire(import.meta.url);
-const ADMIN_TOKEN = 'e2e-admin-token';
 
 /**
  * Phase 4 exit gate: the full managed loop against a REAL cloud-api server
@@ -102,61 +96,13 @@ test('cloud mode: CLI publish → app updates → telemetry → cloud rollback',
     await app4.close();
     expect((await harness.readState()).current).toEqual({ type: 'embedded' });
   } finally {
-    api.child.kill('SIGTERM');
     await fs.rm(projectDir, { recursive: true, force: true });
-    await fs.rm(api.dataDir, { recursive: true, force: true });
+    await api.stop();
     await harness.tearDown();
   }
 });
 
-async function startCloudApi(): Promise<{ url: string; child: ChildProcess; dataDir: string }> {
-  const port = await freePort();
-  const url = `http://127.0.0.1:${port}`;
-  const dataDir = await fs.mkdtemp(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cloud-data-'),
-  );
-  const entry = require_.resolve('cloud-api');
-  const child = spawn(process.execPath, [entry], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      HOST: '127.0.0.1',
-      PUBLIC_URL: url,
-      DATA_DIR: dataDir,
-      ELECTRON_OTA_ADMIN_TOKEN: ADMIN_TOKEN,
-    },
-    stdio: 'pipe',
-  });
-  child.stderr?.on('data', (chunk: Buffer) =>
-    console.error(`[cloud-api] ${chunk.toString().trim()}`),
-  );
-
-  await waitFor(
-    async () => {
-      try {
-        const response = await fetch(`${url}/healthz`);
-        return response.ok;
-      } catch {
-        return false;
-      }
-    },
-    { timeoutMs: 30_000 },
-  );
-  return { url, child, dataDir };
-}
-
 async function fetchJson(url: string, token: string): Promise<unknown> {
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
   return response.json();
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-    server.on('error', reject);
-  });
 }

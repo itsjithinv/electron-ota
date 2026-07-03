@@ -44,6 +44,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Install Playwright chromium (dashboard tests)
+        run: pnpm --filter @electron-ota/e2e exec playwright install --with-deps chromium
       - name: Run Electron harness (Linux, headless X)
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -- pnpm --filter @electron-ota/e2e test:e2e

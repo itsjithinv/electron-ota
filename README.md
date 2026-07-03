@@ -14,6 +14,8 @@
 | [`@electron-ota/electron`](packages/electron)               | Electron main-process SDK: check, download, verify, stage, activate, health check, automatic rollback                                     |
 | [`electron-ota`](packages/cli)                              | CLI: init, keys, update, promote, rollback, channel, release-binary                                                                       |
 | [`@electron-ota/server-contract`](packages/server-contract) | Shared API types and schemas for the device and management planes                                                                         |
+| [`cloud-api`](apps/cloud-api)                               | Self-hostable update server: rollouts, adoption metrics, immutable deployment history                                                     |
+| [`dashboard`](apps/dashboard)                               | Release-operations UI (served by cloud-api): rollout slider, failure rates, rollback button                                               |
 
 ## Quickstart
 

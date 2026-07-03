@@ -2,10 +2,22 @@
   "name": "dashboard",
   "version": "0.0.0",
   "private": true,
-  "description": "electron-ota release-operations dashboard (Phase 5 of docs/PLAN.md)",
+  "description": "electron-ota release-operations dashboard (served by cloud-api)",
+  "type": "module",
   "scripts": {
-    "build": "echo 'dashboard: not implemented yet (Phase 5)'",
-    "typecheck": "echo 'dashboard: not implemented yet (Phase 5)'",
-    "test": "echo 'dashboard: not implemented yet (Phase 5)'"
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "echo 'dashboard: covered by e2e/tests/dashboard.spec.ts'"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
   }
 }
