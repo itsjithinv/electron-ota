@@ -1,33 +1,29 @@
-// @electron-ota/electron — Electron main-process SDK.
+// @electron-ota/electron — Electron main-process SDK for renderer OTA updates.
 //
-// Phase 2 of docs/PLAN.md. This is a placeholder so the workspace builds;
-// the real SDK (storage, download, app:// serving, health/rollback) lands next.
+// Correctness-sensitive logic (schemas, signing, compatibility, state
+// machines, planBoot) lives in @electron-ota/core; this package is
+// orchestration and I/O around it.
 
+export {
+  createElectronOtaUpdater,
+  type ElectronOtaUpdater,
+  type CheckResult,
+  type StartResult,
+  type UpdaterState,
+} from './updater';
+
+export type { ElectronOtaUpdaterOptions } from './options';
+export type { UpdaterEvents, UpdaterEventName } from './events';
+export type { Logger } from './util/logger';
+export type { FetchLike } from './source/http-source';
+export type { ElectronOtaBridge, OtaVersions, StagedNotification } from './bridge/channels';
+
+// Re-exported so app code can reuse protocol types without another import.
 export type {
   UpdateManifest,
   SignatureEnvelope,
   CheckResponse,
   SlotState,
   CompatibilityResult,
+  PublicKeyEntry,
 } from '@electron-ota/core';
-
-export interface ElectronOtaUpdaterOptions {
-  appVersion: string;
-  runtimeVersion: string;
-  channel: string;
-  updateUrl: string;
-  publicKeys: { keyId: string; publicKey: string }[];
-  currentRendererVersion?: string;
-  embeddedBundlePath?: string;
-  checkOnLaunch?: boolean;
-  autoDownload?: boolean;
-  healthCheckTimeoutMs?: number;
-  maxBootFailures?: number;
-}
-
-export function createElectronOtaUpdater(_options: ElectronOtaUpdaterOptions): never {
-  throw new Error(
-    '@electron-ota/electron is not implemented yet (Phase 2 of docs/PLAN.md). ' +
-      'Track progress at https://github.com/electron-ota/electron-ota',
-  );
-}
