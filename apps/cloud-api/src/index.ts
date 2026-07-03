@@ -27,11 +27,13 @@ async function main(): Promise<void> {
   const db = await createDatabase(process.env['DATABASE_URL'], path.join(dataDir, 'db'));
   await migrate(db);
 
+  const dashboardDir = process.env['DASHBOARD_DIR'];
   const app = buildApp({
     db,
     blobs: new FsBlobStore(path.join(dataDir, 'blobs')),
     auth: { adminToken },
     publicUrl,
+    ...(dashboardDir !== undefined && { dashboardDir }),
     logger: true,
   });
 

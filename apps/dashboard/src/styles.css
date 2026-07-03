@@ -1,0 +1,267 @@
+:root {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-2: #1e222b;
+  --border: #2a2f3a;
+  --text: #e6e8ee;
+  --muted: #9aa3b2;
+  --accent: #4f8cff;
+  --ok: #3fb96f;
+  --warn: #e0a63e;
+  --bad: #e05d5d;
+  font-size: 15px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.9em;
+  background: var(--panel-2);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.layout {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.5rem;
+}
+.topbar .brand {
+  font-weight: 700;
+}
+.topbar .spacer {
+  flex: 1;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+h1 {
+  font-size: 1.3rem;
+  margin: 0 0 1rem;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+tr:last-child td {
+  border-bottom: none;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+.stat {
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+.stat .value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.stat .label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.badge.active {
+  background: rgba(63, 185, 111, 0.15);
+  color: var(--ok);
+}
+.badge.superseded {
+  background: rgba(154, 163, 178, 0.15);
+  color: var(--muted);
+}
+.badge.rolled_back {
+  background: rgba(224, 93, 93, 0.15);
+  color: var(--bad);
+}
+.badge.directive {
+  background: rgba(224, 166, 62, 0.15);
+  color: var(--warn);
+}
+
+button {
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.1);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+button.danger {
+  background: var(--bad);
+}
+button.ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+input,
+select {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.92rem;
+}
+input:focus {
+  outline: 1px solid var(--accent);
+}
+
+.rollout-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.rollout-row input[type='range'] {
+  flex: 1;
+  padding: 0;
+}
+
+.error {
+  color: var(--bad);
+  font-size: 0.9rem;
+}
+.muted {
+  color: var(--muted);
+}
+.rate-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.rate-ok {
+  color: var(--ok);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.dialog {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  width: min(440px, 90vw);
+}
+.dialog h3 {
+  margin: 0 0 0.5rem;
+}
+.dialog .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.dialog input {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.login-box {
+  max-width: 420px;
+  margin: 15vh auto;
+}
+.login-box input {
+  width: 100%;
+  margin: 0.75rem 0;
+}
+
+.timeline .entry {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+  align-items: baseline;
+}
+.timeline .entry:last-child {
+  border-bottom: none;
+}
+.timeline .when {
+  color: var(--muted);
+  min-width: 170px;
+  font-size: 0.82rem;
+}

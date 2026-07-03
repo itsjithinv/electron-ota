@@ -146,13 +146,13 @@ Goal: managed hosting with channels, rollout percentages, and adoption metrics. 
 
 ## Phase 5 — Dashboard (week 7–9, parallelizable with 4 after contract freeze)
 
-- [ ] Auth + org/project switcher
-- [ ] Channels view: active deployment, rollout slider, deployment history timeline
-- [ ] Update detail: adoption %, health_ok vs boot_failures vs rollbacks, device breakdown by platform/arch/appVersion
-- [ ] **Rollback button** (with confirm + reason field → deployment history)
-- [ ] Devices table; failed-updates view sorted by failure rate
+- [x] Auth (paste bearer token — admin or project-scoped, validated against the API) + project switcher
+- [x] Channels view: active deployment per runtime line, rollout slider with apply, immutable deployment history timeline with actor + reason
+- [x] Update detail: adoption, downloads/promoted/healthy/boot-failure/rollback counters, failure rate, device breakdown by platform/arch/appVersion
+- [x] **Rollback button** (confirm dialog, required reason → recorded in deployment history). Rollback-to-embedded stays CLI-only by design: it needs a publisher-signed directive the dashboard cannot mint
+- [x] Devices table (channel filter); failing-updates view sorted by boot-failure rate
 
-**Exit gate:** the bad-deploy drill — publish broken update to preview at 10%, watch failures appear, click Rollback — works live.
+**Exit gate: MET.** `e2e/tests/dashboard.spec.ts` runs the drill in a real browser against a real cloud-api: broken update to preview at 10%, ~4/40 simulated devices report boot failures, the failing-updates panel surfaces it, rollout slider pauses at 0%, the Rollback button (with required reason) repoints the channel, and the whole fleet is served v1 again. The dashboard is a Vite+React SPA served by cloud-api itself (`DASHBOARD_DIR`), so one container ships API + UI.
 
 ---
 
