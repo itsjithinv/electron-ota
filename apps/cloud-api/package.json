@@ -1,0 +1,11 @@
+{
+  "name": "cloud-api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "electron-ota managed hosting API (Phase 4 of docs/PLAN.md)",
+  "scripts": {
+    "build": "echo 'cloud-api: not implemented yet (Phase 4)'",
+    "typecheck": "echo 'cloud-api: not implemented yet (Phase 4)'",
+    "test": "echo 'cloud-api: not implemented yet (Phase 4)'"
+  }
+}

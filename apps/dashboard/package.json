@@ -1,0 +1,11 @@
+{
+  "name": "dashboard",
+  "version": "0.0.0",
+  "private": true,
+  "description": "electron-ota release-operations dashboard (Phase 5 of docs/PLAN.md)",
+  "scripts": {
+    "build": "echo 'dashboard: not implemented yet (Phase 5)'",
+    "typecheck": "echo 'dashboard: not implemented yet (Phase 5)'",
+    "test": "echo 'dashboard: not implemented yet (Phase 5)'"
+  }
+}
