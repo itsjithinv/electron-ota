@@ -1,6 +1,6 @@
 {
   "name": "cloud-api",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "description": "electron-ota managed update hosting: device plane (static-layout URLs, dynamic answers) + management plane",
   "type": "module",

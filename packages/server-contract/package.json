@@ -1,6 +1,6 @@
 {
   "name": "@electron-ota/server-contract",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Shared API types and schemas for the electron-ota device and management planes",
   "license": "MIT",
   "type": "module",
