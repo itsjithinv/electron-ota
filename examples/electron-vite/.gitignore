@@ -1,0 +1,5 @@
+dist/
+updates-site/
+electron-ota.config.json
+# electron-ota signing keys must never be committed
+.electron-ota/keys/

@@ -113,14 +113,14 @@ Goal: a real Electron app can check, download, stage, activate, health-check, an
 
 Goal: `init` → build renderer → `update --static-out` → host on any static server → real app updates itself. Full loop, zero cloud.
 
-- [ ] `init`: scaffold `electron-ota.config.json`, generate keypair, gitignore private key, print SDK snippet
-- [ ] `keys generate|rotate`
-- [ ] Deterministic zip (sorted entries, zeroed mtimes — identical input ⇒ identical sha256)
-- [ ] `update`: zip → hash → manifest → sign (key file or `ELECTRON_OTA_PRIVATE_KEY`) → write static tree (§2.5 layout)
-- [ ] `rollback <channel>` (static): rewrite channel `manifest.json` to previous update; `--directive rollback-to-embedded`
-- [ ] Key-hygiene guards: refuse if key world-readable or tracked by git
-- [ ] `examples/electron-vite` wired end-to-end; README quickstart from it
-- [ ] Publish `0.1.0-alpha` of core/electron/cli
+- [x] `init`: scaffold `electron-ota.config.json`, generate keypair (0600, gitignored), print SDK snippet
+- [x] `keys generate|rotate` (rotate retires the old public key and prints the 3-step binary-update dance)
+- [x] Deterministic zip (sorted entries, fixed mtimes/modes — identical input ⇒ identical sha256, tested)
+- [x] `update`: zip → hash → manifest → sign (key file or `ELECTRON_OTA_PRIVATE_KEY`) → write static tree (§2.5 layout); publish is refused if the signed response fails verification against the configured public key
+- [x] `rollback <channel>` (static): previous update by default, `--to <updateId>`, `--to embedded`/`--directive rollback-to-embedded` (signed directive); plus `promote`, `channel list`, `status` over the tree's `index.json`
+- [x] Key-hygiene guards: refuse world-readable or git-tracked private keys; group-readable warns
+- [x] `examples/electron-vite` wired end-to-end (Vite renderer, self-configuring main, broken-build rollback demo); README quickstart from it; the full loop is also a machine check (`e2e/tests/cli-static.spec.ts`)
+- [ ] Publish `0.1.0-alpha` of core/electron/cli (needs the GitHub repo + npm scope — see Phase 0 notes)
 
 **Exit gate:** a stranger can follow the quickstart on a fresh machine: ship an update, then ship a deliberately broken one and watch it roll back.
 

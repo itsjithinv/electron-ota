@@ -1,7 +1,7 @@
 {
   "name": "electron-ota",
   "version": "0.0.0",
-  "description": "CLI for electron-ota: init, keys, update, promote, rollback, channel, release-binary",
+  "description": "CLI for electron-ota: init, keys, update, promote, rollback, channel, status",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -26,14 +26,17 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@electron-ota/core": "workspace:*",
-    "@electron-ota/server-contract": "workspace:*"
+    "commander": "^12.1.0",
+    "yazl": "^2.5.1",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^20.17.6",
+    "@types/yazl": "^2.4.5",
     "tsup": "^8.3.5",
     "typescript": "^5.6.3",
     "vitest": "^2.1.4"

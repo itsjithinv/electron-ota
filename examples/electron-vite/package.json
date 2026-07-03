@@ -1,0 +1,21 @@
+{
+  "name": "example-electron-vite",
+  "version": "0.0.0",
+  "private": true,
+  "description": "electron-ota quickstart example: Vite renderer + renderer OTA over a static tree",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "build": "vite build",
+    "build:broken": "VITE_BREAK=1 vite build",
+    "start": "electron .",
+    "serve:updates": "node scripts/serve-updates.mjs updates-site 8080",
+    "typecheck": "echo 'example: no typecheck'",
+    "test": "echo 'example: covered by e2e/tests/cli-static.spec.ts'"
+  },
+  "devDependencies": {
+    "@electron-ota/electron": "workspace:*",
+    "electron": "^33.2.0",
+    "electron-ota": "workspace:*",
+    "vite": "^5.4.10"
+  }
+}

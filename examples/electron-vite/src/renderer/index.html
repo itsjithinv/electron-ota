@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>electron-ota example</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 3rem;
+      }
+      code {
+        background: #f2f2f2;
+        padding: 0.1rem 0.3rem;
+        border-radius: 4px;
+      }
+      .ok {
+        color: #0a7d32;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>electron-ota example</h1>
+    <p>Renderer build: <code id="build-label">…</code></p>
+    <p>Active update: <code id="active">…</code></p>
+    <p id="health">waiting for health check…</p>
+    <p id="staged"></p>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
