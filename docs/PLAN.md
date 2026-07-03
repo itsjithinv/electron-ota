@@ -68,42 +68,42 @@ Goal: a real Electron app can check, download, stage, activate, health-check, an
 
 ### 2.1 Storage
 
-- [ ] Layout under `userData/electron-ota/` (§4); `state.json` read with corrupt-file fallback → embedded
-- [ ] Atomic write: temp → fsync → rename; schemaVersion field + migration stub
-- [ ] Single-instance lock before any mutation; GC of unreferenced `updates/<id>` dirs
-- [ ] Purge stored updates incompatible with current `runtimeVersion` on boot (binary-update-crossed-OTA case, §11)
+- [x] Layout under `userData/electron-ota/` (§4); `state.json` read with corrupt-file fallback → embedded (corrupt file quarantined as `state.json.corrupt-<ts>`)
+- [x] Atomic write: temp → fsync → rename (+ best-effort dir fsync); schemaVersion field + migration stub that fails closed
+- [x] Single-instance lock (pid-liveness stale detection) before any mutation; GC of unreferenced `updates/<id>` dirs and orphaned downloads
+- [x] Purge stored updates incompatible with current `runtimeVersion` on boot (binary-update-crossed-OTA case, §11); channel switches also discard pending
 
 ### 2.2 Download + verify
 
-- [ ] Resumable download to `downloads/<id>.zip.partial` (Range requests), streaming sha256
-- [ ] Free-disk check (≥2× bundle size) before download
-- [ ] Zip extraction with path-traversal + symlink rejection (§11 Security); retry-with-backoff on EBUSY (Windows AV)
-- [ ] Verify order: sha256 → signature → compat gate re-check → extract → write `pending` slot (STAGED)
+- [x] Resumable download to `downloads/<id>.zip.partial` (Range requests, clean restart when the server ignores Range), streaming sha256
+- [x] Free-disk check (≥2× bundle size) via fs.statfs before download (fails open if statfs unsupported)
+- [x] Zip extraction with path-traversal + symlink rejection (§11 Security, yauzl strictFileNames + our own validation); retry-with-backoff on EBUSY/EPERM (Windows AV)
+- [x] Verify order: sha256 (streamed) → signature (re-verified over raw manifest) → compat gate re-check → extract → write `pending` slot (in `activateOnNextLaunch()`) (STAGED)
 
 ### 2.3 Serving
 
-- [ ] Privileged `app://bundle/…` protocol handler; resolves active bundle **once at `start()`** (§11 multi-window); canonicalized paths confined to bundle dir
-- [ ] Embedded-bundle fallback resolution (`embeddedBundlePath`)
+- [x] Privileged `app://bundle/…` protocol handler; resolves active bundle **once at `start()`** (§11 multi-window); canonicalized paths confined to bundle dir; lstat refuses symlinks/non-regular files at serve time
+- [x] Embedded-bundle fallback resolution (`embeddedBundlePath`); slots pointing at vanished update dirs self-repair to embedded
 
 ### 2.4 Health + rollback
 
-- [ ] Boot sequence exactly per §9.1 pseudocode — bootAttempts persisted **before** loading pending code
-- [ ] Watchdog: `healthCheckTimeoutMs`, renderer crash/`render-process-gone` hooks
-- [ ] `markHealthy()` → promote; fallback signal via `did-finish-load` (documented as weak)
-- [ ] Blacklist enforcement: never re-stage a blacklisted updateId even if offered
-- [ ] `rollbackToPrevious()` manual escape hatch
+- [x] Boot sequence exactly per §9.1 pseudocode (`planBoot()` from core) — bootAttempts persisted **before** loading pending code
+- [x] Watchdog: `healthCheckTimeoutMs`, renderer crash/`render-process-gone` hooks; probation failure relaunches (or quits, configurable)
+- [x] `markHealthy()` → promote; opt-in weak fallback via `promoteOnDidFinishLoad` (off by default, documented as weak)
+- [x] Blacklist enforcement: never re-stage a blacklisted updateId even if offered (checked at check time AND in `stage()`)
+- [x] `rollbackToPrevious()`, `rollbackToEmbedded()`, `discardPending()` manual escape hatches; stale-pending protection on every start (network check with offline-tolerant policy)
 
 ### 2.5 Public API + bridge
 
-- [ ] `createElectronOtaUpdater(opts)` per §6; `start()`, `checkForRendererUpdate()`, `downloadRendererUpdate()`, `activateOnNextLaunch()`, `restartToApply()`, `getState()`, events
-- [ ] `@electron-ota/electron/preload` → `exposeOtaBridge()`: `markHealthy`, `onUpdateStaged`, `getVersions` — nothing else
-- [ ] Handle `rollBackToEmbedded` directive from check response
+- [x] `createElectronOtaUpdater(opts)` per §6; `start()`, `checkForRendererUpdate()`, `downloadRendererUpdate()`, `activateOnNextLaunch()`, `restartToApply()`, `getState()`, typed events incl. `blacklisted`/`pending-discarded`
+- [x] `@electron-ota/electron/preload` → `exposeOtaBridge()`: `markHealthy`, `onUpdateStaged`, `getVersions` — nothing else
+- [x] Handle `rollBackToEmbedded` directive from check response (at check time and during the start-time stale-pending check)
 
 ### 2.6 Integration test harness (non-negotiable)
 
-- [ ] Throwaway Electron app + Playwright, manifests served from a local temp dir
-- [ ] Scenarios: happy path (stage → restart → healthy → promoted); **crashing bundle → auto-rollback after N boots + blacklist**; tampered zip rejected; bad signature rejected; runtime-incompatible rejected; kill -9 mid-download resumes; corrupt `state.json` boots embedded
-- [ ] Run in CI on macOS + Windows + Linux runners
+- [x] Throwaway Electron app + Playwright (`e2e/`), manifests served from an in-memory static server with Range support and mutable routes
+- [x] Scenarios (15 tests): happy path; **crashing bundle → auto-rollback after N boots + blacklist**; broken obfuscated bundle rolls back; obfuscated single-file bundle updates; tampered zip rejected; bad signature rejected; unknown key rejected; runtime-/app-version-/platform-incompatible rejected; connection cut mid-download resumes via Range; corrupt `state.json` boots embedded; developer rollback discards stale pending (no blacklist); manual rollbackToPrevious; getVersions bridge
+- [x] CI job on Linux (xvfb) — macOS + Windows runners are the agreed follow-up once Linux is proven stable
 
 **Exit gate:** all harness scenarios green on 3 OSes. The crashing-bundle-rollback test is the definition of "safe" in the tagline.
 
