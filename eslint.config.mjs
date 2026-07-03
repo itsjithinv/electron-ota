@@ -17,6 +17,20 @@ export default tseslint.config(
     },
   },
   {
+    // Example renderer code runs in a browser context.
+    files: ['examples/*/src/renderer/**/*.js'],
+    languageOptions: {
+      globals: { document: 'readonly', window: 'readonly' },
+    },
+  },
+  {
+    // Example Node scripts (plain ESM, no TS project).
+    files: ['examples/*/scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly' },
+    },
+  },
+  {
     // Plain CommonJS harness app files run inside Electron/Node.
     files: ['**/*.cjs'],
     rules: {

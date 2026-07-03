@@ -40,7 +40,8 @@ export class Harness {
   keys!: SigningKeyPair;
   server!: StaticUpdateServer;
 
-  private overrides: HarnessConfigOverrides;
+  /** Mutable: tests may adjust (e.g. trust a CLI-generated key) before launch(). */
+  readonly overrides: HarnessConfigOverrides;
 
   constructor(overrides: HarnessConfigOverrides = {}) {
     this.overrides = overrides;

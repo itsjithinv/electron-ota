@@ -1,7 +1,14 @@
 #!/usr/bin/env node
-import { CLI_NAME } from './index';
+import { CliError } from './context';
+import { buildProgram } from './program';
 
-console.log(
-  `${CLI_NAME}: commands are not implemented yet (Phase 3 of docs/PLAN.md in the repository).`,
-);
-process.exitCode = 1;
+buildProgram()
+  .parseAsync(process.argv)
+  .catch((error: unknown) => {
+    if (error instanceof CliError) {
+      console.error(`✖ ${error.message}`);
+    } else {
+      console.error(error);
+    }
+    process.exitCode = 1;
+  });

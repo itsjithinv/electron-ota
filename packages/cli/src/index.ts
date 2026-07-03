@@ -1,4 +1,18 @@
-// electron-ota CLI — Phase 3 of docs/PLAN.md.
-// Placeholder so the workspace builds; commands (init, keys, update, rollback, …) land in Phase 3.
+// electron-ota CLI — programmatic API. The bin wraps these with commander;
+// tests and the e2e harness call them directly.
 
-export const CLI_NAME = 'electron-ota';
+export { buildProgram } from './program';
+export { runInit, type InitOptions } from './commands/init';
+export { runKeysGenerate, runKeysRotate } from './commands/keys';
+export { runUpdate, type UpdateOptions, type UpdateResult } from './commands/update';
+export {
+  runPromote,
+  runRollback,
+  type PromoteOptions,
+  type RollbackOptions,
+} from './commands/deploys';
+export { runStatus, runChannelList } from './commands/status';
+export { loadConfig, saveConfig, cliConfigSchema, type CliConfig, CONFIG_FILENAME } from './config';
+export { createDeterministicZip } from './zip';
+export { loadPrivateKey, PRIVATE_KEY_ENV } from './keys';
+export { CliError, defaultContext, type CliContext } from './context';

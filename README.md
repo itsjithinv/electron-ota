@@ -15,11 +15,26 @@
 | [`electron-ota`](packages/cli)                              | CLI: init, keys, update, promote, rollback, channel, release-binary                                                                       |
 | [`@electron-ota/server-contract`](packages/server-contract) | Shared API types and schemas for the device and management planes                                                                         |
 
+## Quickstart
+
+The fastest way to see the whole loop — publish an update, ship a broken one,
+watch the automatic rollback — is the
+[electron-vite example walkthrough](examples/electron-vite/README.md):
+
+```sh
+npx electron-ota init          # config + Ed25519 keypair
+npx electron-ota update --channel production
+npx electron-ota rollback production
+```
+
+Self-hosting is a static file tree — any web server or CDN works.
+
 ## Documentation
 
 - [Design document](docs/DESIGN.md)
 - [Implementation plan](docs/PLAN.md)
 - [Protocol specification](docs/protocol.md)
+- [SDK usage + safety model](packages/electron/README.md)
 
 ## Development
 
