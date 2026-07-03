@@ -20,6 +20,7 @@ import {
   writeIndex,
   writePublishedUpdate,
 } from '../tree';
+import { warnOnSuspiciousRuntime } from '../runtime-warning';
 import { generateUpdateId } from '../util';
 import { createDeterministicZip } from '../zip';
 
@@ -65,6 +66,8 @@ export async function runUpdate(options: UpdateOptions, ctx: CliContext): Promis
   const arches = options.arches ?? config.arches;
   const staticRoot = path.resolve(ctx.cwd, options.staticOut ?? config.static.out);
   const publicUrl = (options.publicUrl ?? config.publicUrl).replace(/\/+$/, '');
+
+  await warnOnSuspiciousRuntime(ctx, runtimeVersions);
 
   const { zip, files } = await createDeterministicZip(rendererDir);
   if (!files.includes(entrypoint)) {

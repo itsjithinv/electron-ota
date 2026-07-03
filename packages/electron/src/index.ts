@@ -13,6 +13,12 @@ export {
 } from './updater';
 
 export type { ElectronOtaUpdaterOptions } from './options';
+export {
+  electronUpdaterAdapter,
+  type BinaryUpdateAdapter,
+  type BinaryUpdateResult,
+  type ElectronUpdaterLike,
+} from './binary/adapter';
 export type { UpdaterEvents, UpdaterEventName } from './events';
 export type { Logger } from './util/logger';
 export type { FetchLike } from './source/http-source';

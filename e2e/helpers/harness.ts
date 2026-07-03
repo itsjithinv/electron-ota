@@ -27,6 +27,8 @@ export interface HarnessConfigOverrides {
   publicKey?: string;
   /** Point the app at a different update host (e.g. a cloud-api /p/<slug>). */
   updateUrl?: string;
+  /** Wire a fake binary adapter reporting this version as available. */
+  fakeBinaryVersion?: string;
 }
 
 /**
@@ -101,6 +103,9 @@ export class Harness {
       embeddedBundlePath: this.embeddedDir,
       maxBootAttempts: this.overrides.maxBootAttempts ?? 2,
       healthCheckTimeoutMs: this.overrides.healthCheckTimeoutMs ?? 3000,
+      ...(this.overrides.fakeBinaryVersion !== undefined && {
+        fakeBinaryVersion: this.overrides.fakeBinaryVersion,
+      }),
     };
     return _electron.launch({
       executablePath: electronBinary,

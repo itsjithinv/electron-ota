@@ -23,6 +23,8 @@ export {
   type CloudUpdateOptions,
 } from './commands/cloud';
 export { CloudClient, loadCloudToken, saveCloudToken, CLOUD_TOKEN_ENV } from './cloud';
+export { runReleaseBinary, type ReleaseBinaryOptions } from './commands/release-binary';
+export { warnOnSuspiciousRuntime } from './runtime-warning';
 export { loadConfig, saveConfig, cliConfigSchema, type CliConfig, CONFIG_FILENAME } from './config';
 export { createDeterministicZip } from './zip';
 export { loadPrivateKey, PRIVATE_KEY_ENV } from './keys';

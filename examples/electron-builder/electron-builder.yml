@@ -1,0 +1,23 @@
+# electron-builder config for an electron-ota app.
+appId: dev.acme.desktop
+productName: Acme Desktop
+
+# THE electron-ota integration point: ship the built renderer as the embedded
+# (factory fallback) bundle. The SDK's embeddedBundlePath points here:
+#   path.join(process.resourcesPath, 'renderer')
+extraResources:
+  - from: dist/renderer
+    to: renderer
+
+# Standard electron-updater feed for FULL BINARY updates (shell changes).
+# Renderer OTA never touches this — it has its own signed channel.
+publish:
+  provider: generic
+  url: https://downloads.acme.dev/desktop
+
+mac:
+  target: [dmg, zip]
+win:
+  target: [nsis]
+linux:
+  target: [AppImage]

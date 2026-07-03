@@ -1,5 +1,6 @@
 import { deriveKeyId, type PublicKeyEntry } from '@electron-ota/core';
 
+import type { BinaryUpdateAdapter } from './binary/adapter';
 import type { FetchLike } from './source/http-source';
 import type { Logger } from './util/logger';
 
@@ -49,6 +50,12 @@ export interface ElectronOtaUpdaterOptions {
   /** Budget for the stale-pending network check during start(). Default 3_000. */
   stalePendingCheckTimeoutMs?: number;
   /**
+   * Optional full-binary-update integration (e.g. electronUpdaterAdapter()).
+   * Consulted when a renderer OTA is rejected because the installed shell is
+   * too old; never used for renderer updates themselves.
+   */
+  binaryUpdates?: BinaryUpdateAdapter;
+  /**
    * Register the privileged scheme automatically at create time (must happen
    * before app ready). Set false if your app calls
    * `protocol.registerSchemesAsPrivileged` itself — note Electron replaces
@@ -81,6 +88,7 @@ export interface ResolvedOptions {
   probationFailureAction: 'relaunch' | 'quit';
   promoteOnDidFinishLoad: boolean;
   stalePendingCheckTimeoutMs: number;
+  binaryUpdates: BinaryUpdateAdapter | undefined;
   registerScheme: boolean;
   protocolScheme: string;
   protocolHost: string;
@@ -123,6 +131,7 @@ export function resolveOptions(options: ElectronOtaUpdaterOptions): ResolvedOpti
     probationFailureAction: options.probationFailureAction ?? 'relaunch',
     promoteOnDidFinishLoad: options.promoteOnDidFinishLoad ?? false,
     stalePendingCheckTimeoutMs: options.stalePendingCheckTimeoutMs ?? 3_000,
+    binaryUpdates: options.binaryUpdates,
     registerScheme: options.registerScheme ?? true,
     protocolScheme: options.protocolScheme ?? 'app',
     protocolHost: options.protocolHost ?? 'bundle',

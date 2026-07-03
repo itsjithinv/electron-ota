@@ -33,10 +33,13 @@ Self-hosting is a static file tree — any web server or CDN works.
 
 ## Documentation
 
-- [Design document](docs/DESIGN.md)
-- [Implementation plan](docs/PLAN.md)
-- [Protocol specification](docs/protocol.md)
+- **[The runtimeVersion guide](docs/guides/runtime-version.md)** — read this one
+- [Security model](docs/guides/security-model.md)
+- [Self-hosting guide](docs/guides/self-hosting.md) (static files or one container)
+- [Binary updates + electron-updater adapter](docs/guides/binary-updates.md) (incl. Mac App Store caveat)
 - [SDK usage + safety model](packages/electron/README.md)
+- [Protocol specification](docs/protocol.md)
+- [Design document](docs/DESIGN.md) · [Implementation plan](docs/PLAN.md)
 
 ## Development
 

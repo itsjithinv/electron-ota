@@ -1,0 +1,11 @@
+{
+  "name": "example-nx-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Illustrative Nx workspace layout for electron-ota (see README)",
+  "scripts": {
+    "build": "echo 'illustrative example — see README.md'",
+    "typecheck": "echo 'illustrative example'",
+    "test": "echo 'illustrative example'"
+  }
+}

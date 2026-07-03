@@ -12,6 +12,7 @@ import {
   runLogin,
 } from './commands/cloud';
 import { runInit } from './commands/init';
+import { runReleaseBinary } from './commands/release-binary';
 import { runKeysGenerate, runKeysRotate } from './commands/keys';
 import { runPromote, runRollback } from './commands/deploys';
 import { runChannelList, runStatus } from './commands/status';
@@ -191,6 +192,35 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
           directive: opts.directive,
           runtime: opts.runtime,
           reason: opts.reason,
+          staticOut: opts.staticOut,
+        },
+        ctx,
+      );
+    });
+
+  program
+    .command('release-binary')
+    .description('register full-binary release metadata (installers stay with your CI)')
+    .requiredOption('--version <semver>', 'app version of the binary release')
+    .requiredOption('--runtime <version>', 'runtimeVersion this binary ships')
+    .requiredOption('--platform <name>', 'darwin | win32 | linux')
+    .requiredOption('--arch <name>', 'x64 | arm64 | ia32 | armv7l')
+    .requiredOption('--url <url>', 'installer download URL')
+    .option('--sha512 <hash>', 'installer checksum')
+    .option('--channel <name>', 'channel this binary serves')
+    .option('--notes <text>', 'release notes')
+    .option('--static-out <dir>', 'static tree output directory (default: config)')
+    .action(async (opts) => {
+      await runReleaseBinary(
+        {
+          version: opts.version,
+          runtime: opts.runtime,
+          platform: opts.platform,
+          arch: opts.arch,
+          url: opts.url,
+          sha512: opts.sha512,
+          channel: opts.channel,
+          notes: opts.notes,
           staticOut: opts.staticOut,
         },
         ctx,

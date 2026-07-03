@@ -12,6 +12,7 @@ import { CloudClient, loadCloudToken, saveCloudToken } from '../cloud';
 import { loadConfig, type CliConfig } from '../config';
 import { CliError, type CliContext } from '../context';
 import { loadPrivateKey } from '../keys';
+import { warnOnSuspiciousRuntime } from '../runtime-warning';
 import { generateUpdateId } from '../util';
 import { createDeterministicZip } from '../zip';
 
@@ -85,6 +86,8 @@ export async function runCloudUpdate(
   )
     .map((r) => r.trim())
     .filter(Boolean) as [string, ...string[]];
+
+  await warnOnSuspiciousRuntime(ctx, runtimeVersions);
 
   const { zip, files } = await createDeterministicZip(rendererDir);
   if (!files.includes(entrypoint)) {
