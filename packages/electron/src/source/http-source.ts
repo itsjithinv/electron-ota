@@ -10,7 +10,13 @@ export interface CheckFetchResult {
 }
 
 export interface ManifestSource {
-  fetchCheckResponse(options?: { timeoutMs?: number }): Promise<CheckFetchResult>;
+  fetchCheckResponse(options?: {
+    timeoutMs?: number;
+    /** Optional device enrichment (deviceId, appVersion, currentUpdateId).
+     *  Static hosts ignore query strings; cloud hosts use them for rollout
+     *  bucketing and adoption metrics. */
+    query?: Record<string, string>;
+  }): Promise<CheckFetchResult>;
 }
 
 export interface HttpManifestSourceOptions {
@@ -51,7 +57,11 @@ export function createHttpManifestSource(options: HttpManifestSourceOptions): Ma
       const headers: Record<string, string> = { accept: 'application/json' };
       if (cachedEtag !== null && cachedBody !== null) headers['if-none-match'] = cachedEtag;
 
-      const response = await fetchImpl(manifestUrl, {
+      let requestUrl = manifestUrl;
+      if (fetchOptions?.query && Object.keys(fetchOptions.query).length > 0) {
+        requestUrl = `${manifestUrl}?${new URLSearchParams(fetchOptions.query).toString()}`;
+      }
+      const response = await fetchImpl(requestUrl, {
         headers,
         signal: AbortSignal.timeout(timeoutMs),
       });

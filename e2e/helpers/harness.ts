@@ -25,6 +25,8 @@ export interface HarnessConfigOverrides {
   appVersion?: string;
   runtimeVersion?: string;
   publicKey?: string;
+  /** Point the app at a different update host (e.g. a cloud-api /p/<slug>). */
+  updateUrl?: string;
 }
 
 /**
@@ -94,7 +96,7 @@ export class Harness {
       appVersion: this.overrides.appVersion ?? '3.4.2',
       runtimeVersion: this.runtimeVersion,
       channel: this.channel,
-      updateUrl: this.server.url,
+      updateUrl: this.overrides.updateUrl ?? this.server.url,
       publicKey: this.overrides.publicKey ?? this.keys.publicKey,
       embeddedBundlePath: this.embeddedDir,
       maxBootAttempts: this.overrides.maxBootAttempts ?? 2,

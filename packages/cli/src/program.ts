@@ -1,12 +1,33 @@
 import { Command } from 'commander';
 
+import type { Arch, Platform } from '@electron-ota/core';
+
+import {
+  runCloudPromote,
+  runCloudRollback,
+  runCloudRollout,
+  runCloudSetup,
+  runCloudStatus,
+  runCloudUpdate,
+  runLogin,
+} from './commands/cloud';
 import { runInit } from './commands/init';
 import { runKeysGenerate, runKeysRotate } from './commands/keys';
 import { runPromote, runRollback } from './commands/deploys';
 import { runChannelList, runStatus } from './commands/status';
 import { runUpdate } from './commands/update';
+import { loadConfig } from './config';
 import { defaultContext, type CliContext } from './context';
-import type { Arch, Platform } from '@electron-ota/core';
+
+/**
+ * Mode routing: commands work on the static tree by default and switch to the
+ * cloud API when the config has a `cloud.apiUrl` (docs/protocol.md is
+ * identical either way — cloud is just a dynamic host for the same layout).
+ */
+async function isCloudMode(ctx: CliContext): Promise<boolean> {
+  const config = await loadConfig(ctx);
+  return config.cloud !== undefined;
+}
 
 export function buildProgram(ctx: CliContext = defaultContext()): Command {
   const program = new Command('electron-ota')
@@ -52,6 +73,17 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .action(async () => void (await runKeysRotate(ctx)));
 
   program
+    .command('login')
+    .description('store the cloud API token (or set ELECTRON_OTA_TOKEN in CI)')
+    .requiredOption('--token <token>', 'bearer token from your cloud-api admin')
+    .action(async (opts) => await runLogin({ token: opts.token }, ctx));
+
+  program
+    .command('cloud-setup')
+    .description('create the project on the cloud API and register the signing key (admin token)')
+    .action(async () => await runCloudSetup(ctx));
+
+  program
     .command('update')
     .description('package, sign, and publish a renderer OTA update')
     .requiredOption('--channel <name>', 'channel to publish to')
@@ -63,9 +95,28 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .option('--platforms <list>', 'comma-separated platforms (default: config)', splitList)
     .option('--arches <list>', 'comma-separated arches (default: config)', splitList)
     .option('--message <text>', 'release note stored in manifest metadata')
+    .option('--rollout <percent>', 'cloud mode: initial rollout percentage', (v) => Number(v))
+    .option('--no-deploy', 'cloud mode: publish without deploying')
     .option('--static-out <dir>', 'static tree output directory (default: config)')
     .option('--public-url <url>', 'public base URL override (default: config)')
     .action(async (opts) => {
+      if (await isCloudMode(ctx)) {
+        await runCloudUpdate(
+          {
+            channel: opts.channel,
+            dir: opts.dir,
+            entrypoint: opts.entrypoint,
+            runtime: opts.runtime,
+            rendererVersion: opts.rendererVersion,
+            appVersionRange: opts.appVersionRange,
+            message: opts.message,
+            rollout: opts.rollout,
+            noDeploy: opts.deploy === false,
+          },
+          ctx,
+        );
+        return;
+      }
       await runUpdate(
         {
           channel: opts.channel,
@@ -89,9 +140,24 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .description('point a channel at an already-published update')
     .argument('<updateId>', 'update to promote')
     .requiredOption('--channel <name>', 'target channel')
+    .option('--rollout <percent>', 'cloud mode: rollout percentage', (v) => Number(v))
     .option('--static-out <dir>', 'static tree output directory (default: config)')
     .action(async (updateId, opts) => {
+      if (await isCloudMode(ctx)) {
+        await runCloudPromote({ updateId, channel: opts.channel, rollout: opts.rollout }, ctx);
+        return;
+      }
       await runPromote({ updateId, channel: opts.channel, staticOut: opts.staticOut }, ctx);
+    });
+
+  program
+    .command('rollout')
+    .description('cloud mode: change the rollout percentage of the active deployment')
+    .argument('<channel>', 'channel to adjust')
+    .requiredOption('--percent <n>', 'new rollout percentage', (v) => Number(v))
+    .option('--runtime <version>', 'runtime line (default: config)')
+    .action(async (channel, opts) => {
+      await runCloudRollout({ channel, percent: opts.percent, runtime: opts.runtime }, ctx);
     });
 
   program
@@ -106,6 +172,18 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .option('--reason <text>', 'reason recorded in history (and in the directive)')
     .option('--static-out <dir>', 'static tree output directory (default: config)')
     .action(async (channel, opts) => {
+      if (await isCloudMode(ctx)) {
+        await runCloudRollback(
+          {
+            channel,
+            to: opts.directive === 'rollback-to-embedded' ? 'embedded' : opts.to,
+            runtime: opts.runtime,
+            reason: opts.reason,
+          },
+          ctx,
+        );
+        return;
+      }
       await runRollback(
         {
           channel,
@@ -131,10 +209,13 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .description('show active updates and recent history per channel')
     .option('--channel <name>', 'limit to one channel')
     .option('--static-out <dir>', 'static tree output directory (default: config)')
-    .action(
-      async (opts) =>
-        void (await runStatus({ channel: opts.channel, staticOut: opts.staticOut }, ctx)),
-    );
+    .action(async (opts) => {
+      if (await isCloudMode(ctx)) {
+        await runCloudStatus({ channel: opts.channel }, ctx);
+        return;
+      }
+      await runStatus({ channel: opts.channel, staticOut: opts.staticOut }, ctx);
+    });
 
   return program;
 }

@@ -130,17 +130,17 @@ Goal: `init` → build renderer → `update --static-out` → host on any static
 
 Goal: managed hosting with channels, rollout percentages, and adoption metrics. Protocol unchanged.
 
-- [ ] `server-contract`: extract/extend zod schemas for both API planes (§7)
-- [ ] Fastify app skeleton; Postgres via Drizzle; migrations for full §8 schema
-- [ ] Blob storage behind an interface: S3 + MinIO (self-host story)
-- [ ] Device plane: `GET /manifest` (rollout bucketing via core, ETag/304), `POST /events` (batched insert; `device_events` partitioned by month from day one)
-- [ ] Management plane: projects, channels, updates create → presigned upload → `finalize` (server re-verifies sha256 + signature against registered public keys), deployments (promote = insert + supersede), rollout PATCH, rollback, releases, stats
-- [ ] Auth: API tokens (hashed, scoped); `devices` upsert from checks; `update_stats` incremental aggregation
-- [ ] CLI cloud mode: `login` (device-code), `update`, `promote`, `rollout`, `rollback`, `channel`, `list`, `status`
-- [ ] SDK: send batched events fire-and-forget; honor ETag
-- [ ] Docker Compose for self-hosting (api + postgres + minio); load-test manifest endpoint (target: cheap 304s)
+- [x] `server-contract`: device + management plane schemas frozen (§7)
+- [x] Fastify app; Drizzle over node-postgres (production) or embedded PGlite (zero-config self-host + tests); idempotent DDL migration at boot. Deliberate cut vs §8: no organizations/users yet — project-scoped API tokens + admin token
+- [x] Blob storage behind a `BlobStore` interface: filesystem impl (API serves bundles with Range support). S3/MinIO impl is a follow-up behind the same interface
+- [x] Device plane serves the SAME static URL layout (`/p/<project>/…/manifest.json`) with dynamic answers: rollout bucketing via core, ETag/304, device check-in upserts; `POST /api/v1/events` batched ingest (partitioning deferred until volume demands)
+- [x] Management plane: projects, keys, tokens, updates create → upload → `finalize` (server re-verifies sha256 + signature against REGISTERED keys), deployments (promote = insert + supersede, immutable history), rollout PATCH, rollback (incl. signed rollBackToEmbedded directives — the server never signs), releases, stats
+- [x] Auth: bearer tokens (sha256-hashed, project-scoped or admin); `devices` upsert from checks; `update_stats` incremental aggregation from events
+- [x] CLI cloud mode (auto-routes when config has `cloud.apiUrl`): `login --token`, `cloud-setup`, `update` (create→upload→sign→finalize→deploy `--rollout`), `promote`, `rollout`, `rollback` (incl. signed `--to embedded`), `status` (device-code login deferred)
+- [x] SDK: anonymous deviceId (userData file), check-time query enrichment (deviceId/appVersion/currentUpdateId), fire-and-forget event reporting auto-enabled for /p/<slug> updateUrls, disabled on static hosts; ETag already honored
+- [x] Docker Compose (postgres + api, fs blob volume; config validated); ETag/304 covered by tests — formal load test deferred
 
-**Exit gate:** example app runs against local compose stack; 10% rollout demonstrably serves ~10% of a simulated device fleet deterministically.
+**Exit gate: MET.** `e2e/tests/cloud.spec.ts` runs the full loop against a real cloud-api process (CLI publish → app updates → telemetry → cloud rollback directive); the 10% rollout test serves 60–140 of 1000 simulated devices deterministically and widens monotonically (`apps/cloud-api/test/device.test.ts`).
 
 ---
 

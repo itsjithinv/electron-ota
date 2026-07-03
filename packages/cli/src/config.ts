@@ -23,6 +23,12 @@ export const cliConfigSchema = z.object({
   channels: z.array(channelSchema).default(['production', 'preview', 'development']),
   platforms: z.array(platformSchema).default(['darwin', 'win32', 'linux']),
   arches: z.array(archSchema).default(['x64', 'arm64']),
+  /** Present = cloud mode: publish/promote/rollback talk to a cloud-api instead of the static tree. */
+  cloud: z
+    .object({
+      apiUrl: z.string().url(),
+    })
+    .optional(),
   keys: z.object({
     keyId: z.string().min(1),
     publicKey: z.string().min(1),
