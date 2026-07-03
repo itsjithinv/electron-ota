@@ -72,6 +72,12 @@ export type CheckResult =
   | { status: 'up-to-date' }
   | { status: 'staged'; manifest: UpdateManifest }
   | { status: 'incompatible'; reason: string; manifest: UpdateManifest }
+  | {
+      status: 'binary-update-required';
+      reason: string;
+      manifest: UpdateManifest;
+      binary: { version?: string };
+    }
   | { status: 'blacklisted'; updateId: string }
   | { status: 'rolled-back-by-directive' }
   | { status: 'error'; code: string; message: string };
@@ -351,8 +357,35 @@ class Updater implements ElectronOtaUpdater {
 
     const compat = isCompatible(manifest, this.compatTarget());
     if (!compat.compatible) {
-      // Phase 6 will consult the binary-update adapter here.
       this.checkNoUpdate(compat.message);
+      // A renderer update exists but this shell cannot run it — the fix is a
+      // full binary update. Ask the adapter (if configured) whether one exists.
+      if (
+        this.opts.binaryUpdates &&
+        (compat.reason === 'runtime-incompatible' || compat.reason === 'app-version-incompatible')
+      ) {
+        try {
+          const binary = await this.opts.binaryUpdates.checkForBinaryUpdate();
+          if (binary.available) {
+            this.logger.info('binary update required and available', {
+              reason: compat.reason,
+              version: binary.version,
+            });
+            this.emit('binary-update-required', {
+              reason: compat.reason,
+              ...(binary.version !== undefined && { version: binary.version }),
+            });
+            return {
+              status: 'binary-update-required',
+              reason: compat.reason,
+              manifest,
+              binary: { ...(binary.version !== undefined && { version: binary.version }) },
+            };
+          }
+        } catch (error) {
+          this.logger.warn('binary update adapter failed', { error: String(error) });
+        }
+      }
       return { status: 'incompatible', reason: compat.reason, manifest };
     }
 

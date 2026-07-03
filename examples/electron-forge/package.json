@@ -1,0 +1,22 @@
+{
+  "name": "example-electron-forge",
+  "version": "3.4.2",
+  "private": true,
+  "description": "electron-ota + Electron Forge: embedded renderer via extraResource",
+  "main": "src/main/main.cjs",
+  "config": {
+    "forge": "./forge.config.cjs"
+  },
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "start": "electron .",
+    "package": "echo 'add forge first: pnpm add -D @electron-forge/cli @electron-forge/maker-zip && pnpm exec electron-forge package'",
+    "typecheck": "echo 'example: no typecheck'",
+    "test": "echo 'example: illustrative scaffold'"
+  },
+  "devDependencies": {
+    "@electron-ota/electron": "workspace:*",
+    "electron": "^33.2.0",
+    "electron-ota": "workspace:*"
+  }
+}

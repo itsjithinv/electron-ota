@@ -24,6 +24,12 @@ const updater = createElectronOtaUpdater({
   stalePendingCheckTimeoutMs: cfg.stalePendingCheckTimeoutMs || 2000,
   // Tests relaunch the app themselves; 'relaunch' would detach it from Playwright.
   probationFailureAction: 'quit',
+  // Fake binary adapter for the runtime-incompatible → binary-update flow.
+  ...(cfg.fakeBinaryVersion && {
+    binaryUpdates: {
+      checkForBinaryUpdate: async () => ({ available: true, version: cfg.fakeBinaryVersion }),
+    },
+  }),
 });
 
 // Exposed for electronApp.evaluate() from Playwright.
@@ -44,6 +50,7 @@ for (const eventName of [
   'failed',
   'blacklisted',
   'pending-discarded',
+  'binary-update-required',
 ]) {
   updater.on(eventName, (payload) => {
     globalThis.__events.push({ event: eventName, payload: payload ?? null });

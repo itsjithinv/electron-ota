@@ -158,13 +158,13 @@ Goal: managed hosting with channels, rollout percentages, and adoption metrics. 
 
 ## Phase 6 — Binary adapter + launch polish (week 9–10)
 
-- [ ] `BinaryUpdateAdapter` interface + `electron-updater` adapter (peer dep, §12)
-- [ ] SDK flow: `runtime-incompatible` → consult adapter → surface `binary-update-required`
-- [ ] `release-binary` CLI + `/releases` endpoint (metadata only)
-- [ ] `examples/electron-builder`, `examples/electron-forge`, `examples/nx-monorepo`
-- [ ] Docs site: quickstart, protocol spec, runtimeVersion guide (**the** doc — §11's #1 failure mode), security model, self-hosting guide, MAS caveat
-- [ ] CLI warning: Electron version changed since last release but `runtimeVersion` didn't
-- [ ] `0.1.0` release + announcement post
+- [x] `BinaryUpdateAdapter` interface + `electronUpdaterAdapter()` (electron-updater is an OPTIONAL peer, lazy-required or injected; structural typing so no hard dep)
+- [x] SDK flow: `runtime-incompatible`/`app-version-incompatible` → consult adapter → `binary-update-required` result + event (nothing is ever staged from an incompatible OTA; adapter autoDownload forced off); covered by unit tests + an e2e scenario with a fake adapter
+- [x] `release-binary` CLI (cloud → POST /releases, static → tree index.json; metadata only — installers stay with CI)
+- [x] `examples/electron-builder` (extraResources + electronUpdaterAdapter), `examples/electron-forge` (extraResource), `examples/nx-monorepo` (workspace layout guide). Heavy packager deps are install-instructions, not workspace deps — configs are the integration
+- [x] Docs (markdown-first; a site generator can wrap these later): quickstart (examples/electron-vite), protocol spec, **runtimeVersion guide** (docs/guides/runtime-version.md — §11's #1 failure mode), security model, self-hosting guide, binary-updates guide incl. MAS caveat
+- [x] CLI warning on publish (both modes): Electron version changed since last publish but `runtimeVersion` didn't (tracked in `.electron-ota/publish-state.json`; warning, not a gate)
+- [x] `0.1.0` staged as a changeset (version/publish deliberately deferred — run the release workflow when the GitHub repo + npm scope are ready); announcement post is yours to write
 
 ---
 

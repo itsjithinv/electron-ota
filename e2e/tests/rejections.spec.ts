@@ -102,6 +102,29 @@ test('runtime-incompatible update is rejected (OTA needs runtime-8, shell is run
   await app.close();
 });
 
+test('runtime-incompatible OTA consults the binary adapter → binary-update-required', async () => {
+  harness.overrides.fakeBinaryVersion = '4.0.0';
+  await harness.publish({
+    updateId: 'update_rt8',
+    label: 'rt8',
+    runtimeVersions: ['runtime-8'],
+  });
+  const app = await harness.launchStarted();
+  const check = await app.evaluate(() => (globalThis as G).__updater.checkForRendererUpdate());
+  expect(check).toMatchObject({
+    status: 'binary-update-required',
+    reason: 'runtime-incompatible',
+    binary: { version: '4.0.0' },
+  });
+  // Nothing is ever staged from an incompatible OTA, adapter or not.
+  expect((await harness.readState()).pending).toBeNull();
+  const events = await app.evaluate(
+    () => (globalThis as unknown as { __events: { event: string }[] }).__events,
+  );
+  expect(events.map((e) => e.event)).toContain('binary-update-required');
+  await app.close();
+});
+
 test('app-version-incompatible update is rejected', async () => {
   await harness.publish({
     updateId: 'update_appver',

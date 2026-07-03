@@ -1,0 +1,19 @@
+{
+  "name": "example-electron-builder",
+  "version": "3.4.2",
+  "private": true,
+  "description": "electron-ota + electron-builder: embedded renderer via extraResources, binary updates via electron-updater",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "start": "electron .",
+    "package": "echo 'add electron-builder first: pnpm add -D electron-builder && pnpm exec electron-builder --config electron-builder.yml'",
+    "typecheck": "echo 'example: no typecheck'",
+    "test": "echo 'example: illustrative scaffold'"
+  },
+  "devDependencies": {
+    "@electron-ota/electron": "workspace:*",
+    "electron": "^33.2.0",
+    "electron-ota": "workspace:*"
+  }
+}

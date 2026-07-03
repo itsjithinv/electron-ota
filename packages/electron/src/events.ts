@@ -12,6 +12,7 @@ export interface UpdaterEvents {
   failed: (error: { code: string; message: string }) => void;
   blacklisted: (detail: { updateId: string; reason: string }) => void;
   'pending-discarded': (detail: { updateId: string; reason: string }) => void;
+  'binary-update-required': (detail: { reason: string; version?: string }) => void;
 }
 
 export type UpdaterEventName = keyof UpdaterEvents;
