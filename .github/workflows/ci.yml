@@ -25,3 +25,34 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+
+  # Electron integration harness: real update/rollback cycles via Playwright.
+  # Linux first (see docs/PLAN.md Phase 2); macOS and Windows follow as
+  # follow-up PRs once the Linux job is proven stable.
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Run Electron harness (Linux, headless X)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -- pnpm --filter @electron-ota/e2e test:e2e
+      - name: Run Electron harness
+        if: runner.os != 'Linux'
+        run: pnpm --filter @electron-ota/e2e test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results-${{ matrix.os }}
+          path: e2e/test-results/
+          retention-days: 7
