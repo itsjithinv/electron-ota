@@ -16,6 +16,7 @@
     "@playwright/test": "^1.49.0",
     "@types/node": "^20.17.6",
     "@types/yazl": "^2.4.5",
+    "cloud-api": "workspace:*",
     "electron": "^33.2.0",
     "electron-ota": "workspace:*",
     "playwright": "^1.49.0",

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -33,6 +34,7 @@ import {
 import { downloadBundle, DownloadError } from './download/download';
 import { extractZipSafely } from './download/extract';
 import { UpdaterEventEmitter, type UpdaterEventName, type UpdaterEvents } from './events';
+import { EventReporter } from './events-reporter';
 import { resolveOptions, type ElectronOtaUpdaterOptions, type ResolvedOptions } from './options';
 import {
   bundleDir,
@@ -132,6 +134,9 @@ class Updater implements ElectronOtaUpdater {
   private probationSettled = false;
   private disposed = false;
 
+  private deviceId: string | null = null;
+  private reporter: EventReporter | null = null;
+
   constructor(rawOptions: ElectronOtaUpdaterOptions) {
     this.opts = resolveOptions(rawOptions);
     if (this.opts.registerScheme) this.registerPrivilegedScheme();
@@ -169,6 +174,18 @@ class Updater implements ElectronOtaUpdater {
       arch: process.arch,
       logger: this.logger,
       ...(this.opts.fetchImpl !== undefined && { fetchImpl: this.opts.fetchImpl }),
+    });
+
+    // Anonymous random device id — rollout bucketing + adoption counting only.
+    this.deviceId = await this.loadOrCreateDeviceId();
+    this.reporter = new EventReporter({
+      updateUrl: this.opts.updateUrl,
+      project: this.opts.project,
+      channel: this.opts.channel,
+      deviceId: this.deviceId,
+      fetchImpl: this.opts.fetchImpl,
+      logger: this.logger,
+      now: this.opts.now,
     });
 
     const loaded = await this.store.load();
@@ -231,6 +248,9 @@ class Updater implements ElectronOtaUpdater {
         reason: plan.discardedPending.reason,
         updateId: plan.discardedPending.updateId,
       });
+      this.reporter?.report('rolled_back', plan.discardedPending.updateId, {
+        reason: plan.discardedPending.reason,
+      });
     }
 
     return this.finishStart(electron, plan.boot, plan.probation);
@@ -292,7 +312,7 @@ class Updater implements ElectronOtaUpdater {
     let rawManifest: unknown = null;
     let manifestUrl = '';
     try {
-      const fetched = await this.source.fetchCheckResponse();
+      const fetched = await this.source.fetchCheckResponse({ query: this.checkQuery() });
       manifestUrl = fetched.manifestUrl;
       rawManifest = (fetched.raw as { manifest?: unknown } | null)?.manifest ?? null;
       verified = verifyCheckResponse(fetched.raw, this.opts.publicKeys);
@@ -357,6 +377,7 @@ class Updater implements ElectronOtaUpdater {
     const dest = downloadFile(this.paths, manifest.updateId);
 
     this.dispatch({ type: 'DOWNLOAD_STARTED' });
+    this.reporter?.report('download_start', manifest.updateId);
     try {
       const bundleUrl = new URL(manifest.bundle.url, candidate.manifestUrl).toString();
       await downloadBundle({
@@ -415,10 +436,12 @@ class Updater implements ElectronOtaUpdater {
       const code = 'verify-failed';
       this.dispatch({ type: 'VERIFY_FAILED', error: { code, message: String(error) } });
       this.emit('failed', { code, message: String(error) });
+      this.reporter?.report('verify_failure', manifest.updateId, { message: String(error) });
       throw error;
     }
 
     this.readyToStage = manifest.updateId;
+    this.reporter?.report('download_complete', manifest.updateId);
     this.logger.info('update downloaded and verified', { updateId: manifest.updateId });
   }
 
@@ -442,6 +465,7 @@ class Updater implements ElectronOtaUpdater {
     await this.persist(state);
     this.dispatch({ type: 'STAGED' });
     this.emit('staged', manifest);
+    this.reporter?.report('staged', manifest.updateId);
     this.notifyRenderersStaged(manifest);
     this.logger.info('update staged for next launch', { updateId: manifest.updateId });
   }
@@ -470,6 +494,8 @@ class Updater implements ElectronOtaUpdater {
       type: 'update';
     };
     this.emit('promoted', { updateId: current.updateId, rendererVersion: current.rendererVersion });
+    this.reporter?.report('promoted', current.updateId);
+    this.reporter?.report('health_ok', current.updateId);
     this.logger.info('update promoted after health check', { updateId: current.updateId });
     await collectGarbage(this.paths, promotedState, this.logger);
     return { promoted: true };
@@ -506,6 +532,7 @@ class Updater implements ElectronOtaUpdater {
     this.disarmWatchdog();
     this.logger.error('probation failed', { reason, action: this.opts.probationFailureAction });
     this.emit('failed', { code: 'probation-failed', message: reason });
+    this.reporter?.report('boot_failure', this.mustSlots().pending?.updateId, { reason });
 
     const electron = getElectron();
     await this.dispose();
@@ -606,6 +633,7 @@ class Updater implements ElectronOtaUpdater {
     try {
       const fetched = await this.source.fetchCheckResponse({
         timeoutMs: this.opts.stalePendingCheckTimeoutMs,
+        query: this.checkQuery(state),
       });
       const verified = verifyCheckResponse(fetched.raw, this.opts.publicKeys);
       if (verified.ok) {
@@ -632,6 +660,7 @@ class Updater implements ElectronOtaUpdater {
       this.logger.warn('pending update no longer active for channel; discarding', { updateId });
       const next = discardPending(state); // stale ≠ broken: no blacklist
       this.emit('pending-discarded', { updateId, reason: 'no-longer-active' });
+      this.reporter?.report('pending_discarded', updateId, { reason: 'no-longer-active' });
       return next;
     }
     return state;
@@ -695,6 +724,28 @@ class Updater implements ElectronOtaUpdater {
         `electron-ota: could not register privileged scheme: ${String(error)}`,
       );
     }
+  }
+
+  /** Device enrichment sent with manifest checks (harmless on static hosts). */
+  private checkQuery(state?: SlotState): Record<string, string> {
+    const slots = state ?? this.slots;
+    const query: Record<string, string> = { appVersion: this.opts.appVersion };
+    if (this.deviceId) query['deviceId'] = this.deviceId;
+    if (slots?.current.type === 'update') query['currentUpdateId'] = slots.current.updateId;
+    return query;
+  }
+
+  private async loadOrCreateDeviceId(): Promise<string> {
+    const file = path.join(this.paths.root, 'device-id');
+    try {
+      const existing = (await fs.readFile(file, 'utf8')).trim();
+      if (existing.length > 0) return existing;
+    } catch {
+      /* first run */
+    }
+    const deviceId = randomUUID();
+    await writeFileAtomic(file, `${deviceId}\n`);
+    return deviceId;
   }
 
   private compatTarget() {

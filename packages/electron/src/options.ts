@@ -10,8 +10,14 @@ export interface ElectronOtaUpdaterOptions {
   runtimeVersion: string;
   /** Channel this install follows, e.g. 'production'. */
   channel: string;
-  /** Base URL of the update site (static host or server). */
+  /** Base URL of the update site (static host, or a cloud host's /p/<project>). */
   updateUrl: string;
+  /**
+   * Project slug for device telemetry. Defaults to deriving it from a
+   * /p/<slug> updateUrl; static hosts have neither, and event reporting
+   * stays disabled.
+   */
+  project?: string;
   /**
    * Trusted Ed25519 public key(s), base64 raw. A bare string derives its
    * keyId automatically; pass entries to control keyIds / trust several keys.
@@ -65,6 +71,7 @@ export interface ResolvedOptions {
   runtimeVersion: string;
   channel: string;
   updateUrl: string;
+  project: string | undefined;
   publicKeys: PublicKeyEntry[];
   currentRendererVersion: string;
   embeddedBundlePath: string;
@@ -106,6 +113,7 @@ export function resolveOptions(options: ElectronOtaUpdaterOptions): ResolvedOpti
     runtimeVersion: options.runtimeVersion,
     channel: options.channel,
     updateUrl: options.updateUrl,
+    project: options.project,
     publicKeys,
     currentRendererVersion: options.currentRendererVersion ?? options.appVersion,
     embeddedBundlePath: options.embeddedBundlePath,

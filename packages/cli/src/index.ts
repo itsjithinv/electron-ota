@@ -12,6 +12,17 @@ export {
   type RollbackOptions,
 } from './commands/deploys';
 export { runStatus, runChannelList } from './commands/status';
+export {
+  runLogin,
+  runCloudSetup,
+  runCloudUpdate,
+  runCloudPromote,
+  runCloudRollout,
+  runCloudRollback,
+  runCloudStatus,
+  type CloudUpdateOptions,
+} from './commands/cloud';
+export { CloudClient, loadCloudToken, saveCloudToken, CLOUD_TOKEN_ENV } from './cloud';
 export { loadConfig, saveConfig, cliConfigSchema, type CliConfig, CONFIG_FILENAME } from './config';
 export { createDeterministicZip } from './zip';
 export { loadPrivateKey, PRIVATE_KEY_ENV } from './keys';
