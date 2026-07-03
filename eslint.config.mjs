@@ -17,6 +17,26 @@ export default tseslint.config(
     },
   },
   {
+    // Plain CommonJS harness app files run inside Electron/Node.
+    files: ['**/*.cjs'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        require: 'readonly',
+        module: 'writable',
+        exports: 'writable',
+        process: 'readonly',
+        console: 'readonly',
+        __dirname: 'readonly',
+        setTimeout: 'readonly',
+        globalThis: 'readonly',
+      },
+    },
+  },
+  {
     // Dependency direction: core is the leaf — pure protocol logic only.
     files: ['packages/core/**/*.ts'],
     rules: {
