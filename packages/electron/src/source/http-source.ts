@@ -1,3 +1,4 @@
+import { resolveFetch } from '../util/fetch';
 import type { Logger } from '../util/logger';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -37,7 +38,7 @@ export interface HttpManifestSourceOptions {
  * cloud assumptions. Sends If-None-Match and reuses the cached body on 304.
  */
 export function createHttpManifestSource(options: HttpManifestSourceOptions): ManifestSource {
-  const fetchImpl = options.fetchImpl ?? (globalThis.fetch as FetchLike);
+  const fetchImpl = resolveFetch(options.fetchImpl);
   const base = options.updateUrl.replace(/\/+$/, '');
   const manifestUrl = [
     base,

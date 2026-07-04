@@ -8,6 +8,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { Sha256Stream } from '@electron-ota/core';
 
 import type { FetchLike } from '../source/http-source';
+import { resolveFetch } from '../util/fetch';
 import type { Logger } from '../util/logger';
 
 export class DownloadError extends Error {
@@ -73,7 +74,7 @@ export interface DownloadOptions {
  */
 export async function downloadBundle(options: DownloadOptions): Promise<string> {
   const { url, expectedSha256, expectedSize, destFile, logger } = options;
-  const fetchImpl = options.fetchImpl ?? (globalThis.fetch as FetchLike);
+  const fetchImpl = resolveFetch(options.fetchImpl);
   await fs.mkdir(path.dirname(destFile), { recursive: true });
 
   await ensureFreeSpace(options);

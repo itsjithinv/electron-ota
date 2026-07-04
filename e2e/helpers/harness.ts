@@ -109,10 +109,20 @@ export class Harness {
     };
     const app = await _electron.launch({
       executablePath: electronBinary,
-      // --no-sandbox: GitHub Actions Linux runners lack the user namespaces /
-      // SUID sandbox Chromium needs, so without it the app's network/utility
-      // processes fail and every manifest fetch errors out. Harmless on macOS.
-      args: ['--no-sandbox', appMain],
+      // Headless-Linux CI hardening (harmless on macOS/dev):
+      // --no-sandbox — GitHub Actions runners lack the user namespaces / SUID
+      //   sandbox Chromium needs;
+      // --disable-gpu / --disable-software-rasterizer — no GPU under xvfb, so
+      //   skip GPU init (its failures otherwise cascade into ERR_FAILED page
+      //   loads of app://);
+      // --disable-dev-shm-usage — the runner's small /dev/shm crashes renderers.
+      args: [
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-software-rasterizer',
+        '--disable-dev-shm-usage',
+        appMain,
+      ],
       env: { ...process.env, OTA_TEST_CONFIG: JSON.stringify(config) },
     });
     // Forward the Electron process's stderr so CI logs surface the SDK's
