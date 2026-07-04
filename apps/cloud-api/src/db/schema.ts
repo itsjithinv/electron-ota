@@ -17,6 +17,12 @@ export const projects = pgTable('projects', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
+  /**
+   * sha256 of the project's device-event ingest token (plaintext shown once).
+   * null = legacy project created before ingest auth: events stay open for
+   * compatibility until a token is rotated in.
+   */
+  ingestTokenHash: text('ingest_token_hash'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -62,7 +68,8 @@ export const updates = pgTable(
     size: integer('size').notNull(),
     manifest: jsonb('manifest'),
     signature: jsonb('signature'),
-    status: text('status', { enum: ['uploading', 'ready'] })
+    /** 'uploaded' = bundle bytes verified server-side (PUT stream or /complete). */
+    status: text('status', { enum: ['uploading', 'uploaded', 'ready'] })
       .notNull()
       .default('uploading'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -148,10 +155,25 @@ export const updateStats = pgTable(
     healthOk: integer('health_ok').notNull().default(0),
     bootFailures: integer('boot_failures').notNull().default(0),
     rollbacks: integer('rollbacks').notNull().default(0),
+    verifyFailures: integer('verify_failures').notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex('update_stats_project_update').on(table.projectId, table.updateId)],
 );
+
+/**
+ * Short-lived dashboard sessions. The browser never holds the admin/API token
+ * past login: it exchanges it once for a session token (random 192-bit, only
+ * its sha256 stored) that expires and can be revoked (logout deletes the row).
+ */
+export const sessions = pgTable('sessions', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** What the session acts as: 'admin' (full) or a project id string. */
+  subject: text('subject').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const binaryReleases = pgTable('binary_releases', {
   id: serial('id').primaryKey(),

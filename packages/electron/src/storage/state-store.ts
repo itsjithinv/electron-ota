@@ -148,6 +148,20 @@ export function validateSlotState(value: unknown): SlotState | null {
     blacklisted.push({ updateId: e['updateId'], reason: e['reason'], createdAt: e['createdAt'] });
   }
 
+  // Anti-replay watermarks (optional — absent in state files written before
+  // manifests carried sequences/directive timestamps; those must still load).
+  let lastAcceptedSequence: number | undefined;
+  if (v['lastAcceptedSequence'] !== undefined) {
+    const seq = v['lastAcceptedSequence'];
+    if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) return null;
+    lastAcceptedSequence = seq;
+  }
+  let lastDirectiveIssuedAt: string | undefined;
+  if (v['lastDirectiveIssuedAt'] !== undefined) {
+    if (typeof v['lastDirectiveIssuedAt'] !== 'string') return null;
+    lastDirectiveIssuedAt = v['lastDirectiveIssuedAt'];
+  }
+
   return {
     schemaVersion: 1,
     runtimeVersion: v['runtimeVersion'],
@@ -156,6 +170,8 @@ export function validateSlotState(value: unknown): SlotState | null {
     previous: previous ?? null,
     pending,
     blacklisted,
+    ...(lastAcceptedSequence !== undefined && { lastAcceptedSequence }),
+    ...(lastDirectiveIssuedAt !== undefined && { lastDirectiveIssuedAt }),
   };
 }
 

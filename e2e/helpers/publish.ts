@@ -80,6 +80,15 @@ export interface PublishOptions {
   platforms?: UpdateManifest['platforms'];
   arches?: UpdateManifest['arches'];
   rendererVersion?: string;
+  projectId?: string;
+  sequence?: number;
+}
+
+// Strictly increasing across the test process so consecutive publishes always
+// supersede each other (devices reject lower sequences as downgrades).
+let sequenceCounter = Date.now();
+export function nextSequence(): number {
+  return ++sequenceCounter;
 }
 
 export async function publishUpdate(options: PublishOptions): Promise<PublishedUpdate> {
@@ -87,6 +96,8 @@ export async function publishUpdate(options: PublishOptions): Promise<PublishedU
   const manifest: UpdateManifest = {
     protocolVersion: 1,
     updateId: options.updateId,
+    projectId: options.projectId ?? 'acme',
+    sequence: options.sequence ?? nextSequence(),
     rendererVersion: options.rendererVersion ?? `1.0.0-${options.label}`,
     runtimeCompatibility: {
       runtimeVersions: options.runtimeVersions as [string, ...string[]],

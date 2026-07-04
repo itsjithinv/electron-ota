@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { runtimeVersionSchema } from '@electron-ota/core';
+
 import { cliConfigSchema, configPath, saveConfig, type CliConfig } from '../config';
 import { CliError, type CliContext } from '../context';
 import { ensureKeysGitignored, generateKeys, writePrivateKeyFile } from '../keys';
@@ -19,6 +21,18 @@ export async function runInit(options: InitOptions, ctx: CliContext): Promise<Cl
   const file = configPath(ctx);
   if (!options.force && (await exists(file))) {
     throw new CliError(`${path.basename(file)} already exists — pass --force to overwrite`);
+  }
+
+  // Validate BEFORE generating keys or writing anything, with a message that
+  // names the flag — core's schema rejects path-unsafe characters, Windows
+  // reserved device names (CON, NUL, COM1…) and trailing dots.
+  if (options.runtime !== undefined) {
+    const runtime = runtimeVersionSchema.safeParse(options.runtime);
+    if (!runtime.success) {
+      throw new CliError(
+        `invalid --runtime "${options.runtime}": ${runtime.error.issues[0]?.message ?? 'invalid value'}`,
+      );
+    }
   }
 
   const keys = generateKeys();

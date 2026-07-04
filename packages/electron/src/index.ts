@@ -7,7 +7,10 @@
 export {
   createElectronOtaUpdater,
   type ElectronOtaUpdater,
+  type BusyCode,
   type CheckResult,
+  type DownloadResult,
+  type ActivateResult,
   type StartResult,
   type UpdaterState,
 } from './updater';

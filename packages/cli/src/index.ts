@@ -28,4 +28,12 @@ export { warnOnSuspiciousRuntime } from './runtime-warning';
 export { loadConfig, saveConfig, cliConfigSchema, type CliConfig, CONFIG_FILENAME } from './config';
 export { createDeterministicZip } from './zip';
 export { loadPrivateKey, PRIVATE_KEY_ENV } from './keys';
+export {
+  createSigner,
+  LocalKeySigner,
+  SecretsManagerSigner,
+  type Signer,
+  type SecretsManagerClientLike,
+  type SecretsManagerSignerOptions,
+} from './signer';
 export { CliError, defaultContext, type CliContext } from './context';

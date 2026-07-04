@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { deploy, manifestUrl, publishUpdate, seedProject, testApp } from './helpers';
+import { deploy, ingestHeaders, manifestUrl, publishUpdate, seedProject, testApp } from './helpers';
 
 describe('dashboard data endpoints', () => {
   it('lists projects scoped to the token', async () => {
@@ -70,6 +70,7 @@ describe('dashboard data endpoints', () => {
     await t.app.inject({
       method: 'POST',
       url: '/api/v1/events',
+      headers: ingestHeaders(t),
       payload: [
         {
           project: 'acme',
@@ -103,6 +104,102 @@ describe('dashboard data endpoints', () => {
       (await t.app.inject({ url: '/api/v1/projects/acme/updates/ghost', headers: t.admin }))
         .statusCode,
     ).toBe(404);
+  });
+
+  it('windowed health counts DISTINCT devices — a crash loop is one device', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    await publishUpdate(t, { updateId: 'update_1' });
+    await deploy(t, { updateId: 'update_1' });
+
+    const now = new Date().toISOString();
+    const event = (deviceId: string, type: string) => ({
+      project: 'acme',
+      deviceId,
+      channel: 'production',
+      updateId: 'update_1',
+      type,
+      timestamp: now,
+    });
+    // d1 and d2 promoted fine; d3 crash-loops 50 times; d4 fails signature checks twice.
+    const batches: Record<string, unknown>[][] = [
+      [event('d1', 'promoted'), event('d2', 'promoted'), event('d2', 'health_ok')],
+      Array.from({ length: 50 }, () => event('d3', 'boot_failure')),
+      [event('d4', 'verify_failure'), event('d4', 'verify_failure')],
+    ];
+    for (const payload of batches) {
+      const response = await t.app.inject({
+        method: 'POST',
+        url: '/api/v1/events',
+        headers: ingestHeaders(t),
+        payload,
+      });
+      expect(response.statusCode).toBe(202);
+    }
+
+    const health = await t.app.inject({
+      url: '/api/v1/projects/acme/health?windowDays=7',
+      headers: t.admin,
+    });
+    expect(health.statusCode).toBe(200);
+    const body = health.json() as {
+      windowDays: number;
+      health: {
+        updateId: string;
+        windowDays: number;
+        devicesPromoted: number;
+        devicesFailed: number;
+        devicesVerifyFailed: number;
+        failureRate: number | null;
+      }[];
+    };
+    expect(body.windowDays).toBe(7);
+    expect(body.health).toHaveLength(1);
+    expect(body.health[0]).toEqual({
+      updateId: 'update_1',
+      windowDays: 7,
+      devicesPromoted: 2, // d1 + d2, health_ok does not double-count d2
+      devicesFailed: 1, // d3 counted ONCE despite 50 boot_failure events
+      devicesVerifyFailed: 1, // d4 counted once
+      failureRate: 1 / 3,
+    });
+
+    // All-time raw counters still tell the event-level story.
+    const stats = await t.app.inject({ url: '/api/v1/projects/acme/stats', headers: t.admin });
+    const raw = (stats.json() as { updates: { bootFailures: number }[] }).updates[0];
+    expect(raw?.bootFailures).toBe(50);
+  });
+
+  it('health with no events reports an empty window (failureRate null path)', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    const health = await t.app.inject({
+      url: '/api/v1/projects/acme/health',
+      headers: t.admin,
+    });
+    expect(health.statusCode).toBe(200);
+    expect((health.json() as { health: unknown[] }).health).toHaveLength(0);
+  });
+
+  it('breaks down shell (app) version adoption from device check-ins', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    await publishUpdate(t, { updateId: 'update_1' });
+    await deploy(t, { updateId: 'update_1' });
+    await t.app.inject({ url: manifestUrl({ query: 'deviceId=d1&appVersion=3.4.2' }) });
+    await t.app.inject({ url: manifestUrl({ query: 'deviceId=d2&appVersion=3.4.2' }) });
+    await t.app.inject({ url: manifestUrl({ query: 'deviceId=d3&appVersion=3.5.0' }) });
+
+    const response = await t.app.inject({
+      url: '/api/v1/projects/acme/app-versions',
+      headers: t.admin,
+    });
+    expect(response.statusCode).toBe(200);
+    const { appVersions } = response.json() as {
+      appVersions: { appVersion: string | null; count: number }[];
+    };
+    expect(appVersions[0]).toEqual({ appVersion: '3.4.2', count: 2 });
+    expect(appVersions[1]).toEqual({ appVersion: '3.5.0', count: 1 });
   });
 
   it('serves the devices table with channel filtering', async () => {

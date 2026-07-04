@@ -21,16 +21,22 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => s.close()));
 });
 
-/** Static byte server with Range support and an optional first-request cutoff. */
+/** Static byte server with Range support and an optional first-request cutoff/stall. */
 async function serveBytes(
   body: Buffer,
-  options?: { supportRange?: boolean; cutFirstRequestAfter?: number },
+  options?: {
+    supportRange?: boolean;
+    cutFirstRequestAfter?: number;
+    /** Send this many bytes on the FIRST request, then go silent (never end). */
+    stallFirstRequestAfter?: number;
+  },
 ): Promise<TestServer> {
   const requests: { range: string | null }[] = [];
   let first = true;
   const server = http.createServer((req, res) => {
     requests.push({ range: req.headers.range ?? null });
     const cut = first ? options?.cutFirstRequestAfter : undefined;
+    const stall = first ? options?.stallFirstRequestAfter : undefined;
     first = false;
 
     let start = 0;
@@ -44,7 +50,10 @@ async function serveBytes(
     }
     const slice = body.subarray(start);
     res.writeHead(status, { 'content-length': slice.length });
-    if (cut !== undefined && cut < slice.length) {
+    if (stall !== undefined && stall < slice.length) {
+      // Simulate a silently hung connection: flush some bytes, then nothing.
+      res.write(slice.subarray(0, stall));
+    } else if (cut !== undefined && cut < slice.length) {
       // Simulate a dropped connection mid-download: flush some bytes, give
       // the client a beat to receive them, then kill the socket.
       res.write(slice.subarray(0, cut), () => {
@@ -58,7 +67,11 @@ async function serveBytes(
   const testServer: TestServer = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/bundle.zip`,
     requests,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
   };
   servers.push(testServer);
   return testServer;
@@ -192,6 +205,101 @@ describe('downloadBundle', () => {
         getFreeBytes: async () => 100, // < 2x bundle size
       }),
     ).rejects.toMatchObject({ code: 'insufficient-disk-space' });
+  });
+
+  it('aborts a stalled download and keeps the partial for resume', async () => {
+    const body = bundleBytes(64 * 1024);
+    const server = await serveBytes(body, { stallFirstRequestAfter: 16 * 1024 });
+    const dir = await tmpdir();
+    const dest = path.join(dir, 'u.zip.partial');
+    const options = {
+      url: server.url,
+      expectedSha256: sha256Hex(body),
+      expectedSize: body.length,
+      destFile: dest,
+      logger: silentLogger,
+    };
+
+    // First attempt: bytes stop arriving → stall watchdog aborts.
+    await expect(downloadBundle({ ...options, stallTimeoutMs: 150 })).rejects.toMatchObject({
+      code: 'stall-timeout',
+    });
+    const partialSize = (await fs.stat(dest)).size;
+    expect(partialSize).toBeGreaterThan(0);
+    expect(partialSize).toBeLessThan(body.length);
+
+    // Second attempt resumes the surviving partial and completes.
+    await downloadBundle(options);
+    expect(sha256Hex(await fs.readFile(dest))).toBe(sha256Hex(body));
+    expect(server.requests[1]?.range).toMatch(/^bytes=\d+-$/);
+  });
+
+  it('does not stall out a healthy download (timer resets per chunk)', async () => {
+    const body = bundleBytes(256 * 1024);
+    const server = await serveBytes(body);
+    const dir = await tmpdir();
+    const dest = path.join(dir, 'u.zip.partial');
+    await downloadBundle({
+      url: server.url,
+      expectedSha256: sha256Hex(body),
+      expectedSize: body.length,
+      destFile: dest,
+      logger: silentLogger,
+      stallTimeoutMs: 1_000,
+    });
+    expect(sha256Hex(await fs.readFile(dest))).toBe(sha256Hex(body));
+  });
+
+  it('external abort settles with code "aborted" and keeps the partial', async () => {
+    const body = bundleBytes(64 * 1024);
+    // Never-ending first response so the abort is what ends the attempt.
+    const server = await serveBytes(body, { stallFirstRequestAfter: 16 * 1024 });
+    const dir = await tmpdir();
+    const dest = path.join(dir, 'u.zip.partial');
+    const controller = new AbortController();
+    const options = {
+      url: server.url,
+      expectedSha256: sha256Hex(body),
+      expectedSize: body.length,
+      destFile: dest,
+      logger: silentLogger,
+    };
+
+    // Cancel shortly after the first chunk, once it has flushed to disk.
+    let cancelScheduled = false;
+    await expect(
+      downloadBundle({
+        ...options,
+        signal: controller.signal,
+        onProgress: () => {
+          if (cancelScheduled) return;
+          cancelScheduled = true;
+          setTimeout(() => controller.abort(), 30);
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'aborted' });
+
+    // Partial survives and a later attempt resumes it to completion.
+    expect((await fs.stat(dest)).size).toBeGreaterThan(0);
+    await downloadBundle(options);
+    expect(sha256Hex(await fs.readFile(dest))).toBe(sha256Hex(body));
+    expect(server.requests[1]?.range).toMatch(/^bytes=\d+-$/);
+  });
+
+  it('fails immediately with "aborted" when the signal is already aborted', async () => {
+    const body = bundleBytes(1024);
+    const server = await serveBytes(body);
+    const dir = await tmpdir();
+    await expect(
+      downloadBundle({
+        url: server.url,
+        expectedSha256: sha256Hex(body),
+        expectedSize: body.length,
+        destFile: path.join(dir, 'u.zip.partial'),
+        logger: silentLogger,
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ code: 'aborted' });
   });
 
   it('fails on HTTP errors', async () => {

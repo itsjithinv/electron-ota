@@ -18,6 +18,17 @@ export function isTransientFsError(error: unknown): boolean {
   return typeof code === 'string' && TRANSIENT_CODES.has(code);
 }
 
+/**
+ * Renames additionally surface EACCES on Windows while antivirus/indexers
+ * hold the source or target open. EACCES stays non-transient for everything
+ * else (it usually means a real permission problem), but for the two critical
+ * renames — state-file replacement and bundle.partial → bundle — retrying is
+ * the difference between a hiccup and discarding a verified update.
+ */
+export function isTransientRenameError(error: unknown): boolean {
+  return isTransientFsError(error) || (error as NodeJS.ErrnoException | null)?.code === 'EACCES';
+}
+
 export async function withRetries<T>(fn: () => Promise<T>, options?: RetryOptions): Promise<T> {
   const attempts = options?.attempts ?? 4;
   const baseDelayMs = options?.baseDelayMs ?? 50;
