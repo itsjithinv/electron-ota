@@ -1,6 +1,6 @@
 {
   "name": "electron-ota",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "CLI for electron-ota: init, keys, update, promote, rollback, channel, status",
   "license": "MIT",
   "type": "module",

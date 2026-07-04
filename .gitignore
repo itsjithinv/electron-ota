@@ -10,3 +10,6 @@ coverage/
 # electron-ota signing keys must never be committed
 *.ota-private-key
 .electron-ota/keys/
+
+# local npm registry data (pnpm registry:local)
+.verdaccio/

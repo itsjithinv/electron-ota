@@ -1,6 +1,6 @@
 {
   "name": "@electron-ota/electron",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Electron main-process SDK for electron-ota renderer OTA updates",
   "license": "MIT",
   "type": "module",

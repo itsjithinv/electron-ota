@@ -14,7 +14,10 @@
     "format:check": "prettier --check .",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "release": "turbo run build && changeset publish"
+    "release": "turbo run build && changeset publish",
+    "registry:local": "verdaccio --config scripts/verdaccio.yaml --listen 4873",
+    "publish:local": "pnpm --recursive publish --registry http://localhost:4873 --no-git-checks --access public",
+    "publish:local:reset": "rm -rf .verdaccio/storage"
   },
   "devDependencies": {
     "@changesets/cli": "^2.27.9",
@@ -23,7 +26,8 @@
     "prettier": "^3.3.3",
     "turbo": "^2.3.0",
     "typescript": "^5.6.3",
-    "typescript-eslint": "^8.14.0"
+    "typescript-eslint": "^8.14.0",
+    "verdaccio": "^6.0.2"
   },
   "pnpm": {
     "overrides": {
