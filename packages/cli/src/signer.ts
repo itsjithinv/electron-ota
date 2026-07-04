@@ -158,21 +158,31 @@ export class SecretsManagerSigner implements Signer {
     if (!this.clientPromise) {
       // Lazy dynamic import mirrors apps/cloud-api/src/blob.ts: the AWS SDK is
       // only loaded when a backend actually needs a real client, never in the
-      // default local-signing path. The specifier is held in a variable so the
-      // typechecker does not require the (optional) package to be present.
+      // default local-signing path. `@aws-sdk/client-secretsmanager` is NOT a
+      // dependency of this CLI — most users never touch this backend, and the
+      // SDK is large — so a consumer who chooses it installs the package into
+      // their own project. The specifier is held in a variable so the
+      // typechecker (and the bundler) do not require the package to be present.
       const moduleId = '@aws-sdk/client-secretsmanager';
       this.clientPromise = (import(/* @vite-ignore */ moduleId) as Promise<{
         SecretsManagerClient: new (config: {
           region?: string;
           endpoint?: string;
         }) => SecretsManagerClientLike;
-      }>).then(
-        ({ SecretsManagerClient }) =>
-          new SecretsManagerClient({
-            ...(this.region !== undefined && { region: this.region }),
-            ...(this.endpoint !== undefined && { endpoint: this.endpoint }),
-          }),
-      );
+      }>)
+        .catch(() => {
+          throw new CliError(
+            'the "secrets-manager" signing backend needs @aws-sdk/client-secretsmanager — ' +
+              'install it in your project (e.g. `pnpm add @aws-sdk/client-secretsmanager`)',
+          );
+        })
+        .then(
+          ({ SecretsManagerClient }) =>
+            new SecretsManagerClient({
+              ...(this.region !== undefined && { region: this.region }),
+              ...(this.endpoint !== undefined && { endpoint: this.endpoint }),
+            }),
+        );
     }
     return this.clientPromise;
   }

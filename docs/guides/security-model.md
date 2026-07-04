@@ -81,7 +81,11 @@ Absent → `local` (fully backward compatible with existing configs):
 
 - **`secrets-manager`** — the same base64 seed is fetched from **AWS Secrets
   Manager** by `secretId` (region/endpoint via the standard AWS env chain plus
-  optional `region`/`endpoint` overrides), then signing happens locally.
+  optional `region`/`endpoint` overrides), then signing happens locally. This
+  backend requires the AWS SDK, which the CLI does **not** bundle (most users
+  never use it, and it is large): install it in your project first —
+  `pnpm add @aws-sdk/client-secretsmanager`. It is loaded lazily, so the
+  default `local` path never touches AWS.
 
   ```jsonc
   "keys": {
