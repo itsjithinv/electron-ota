@@ -1,6 +1,6 @@
 {
   "name": "@electron-ota/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Pure protocol logic for electron-ota: manifests, signing, compatibility, update state machine, rollout bucketing",
   "license": "MIT",
   "type": "module",

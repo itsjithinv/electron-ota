@@ -370,7 +370,40 @@ see [self-hosting.md](self-hosting.md).
 
 ## Using it outside this repo
 
-Until the packages are on npm, consume them as tarballs from your clone:
+Until the packages are on npmjs, **publish them to a local registry** and
+install from there — the real `npm install` experience (bin linking, peer
+deps, tarball contents), just pointed at localhost:
+
+```sh
+# in your electron-ota clone — terminal A:
+pnpm registry:local        # Verdaccio on http://localhost:4873 (browse it!)
+# terminal B:
+pnpm publish:local         # publishes @electron-ota/* + electron-ota to it
+```
+
+Then in your own app, anywhere on your machine:
+
+```sh
+npm install --registry http://localhost:4873 @electron-ota/electron electron
+npm install --registry http://localhost:4873 -D electron-ota
+npx electron-ota init
+```
+
+Unknown packages (electron, react, anything) proxy through to npmjs
+transparently, so the registry override is safe for the whole install. To
+avoid repeating `--registry`, drop a `.npmrc` in your app:
+
+```ini
+registry=http://localhost:4873
+```
+
+Iterating on the packages themselves? Registries refuse to overwrite a
+published version — after changing package code, either bump versions or
+reset the local registry: `pnpm publish:local:reset` (wipes
+`.verdaccio/storage`), restart it, republish.
+
+<details>
+<summary>Alternative: tarballs, no registry process</summary>
 
 ```sh
 cd electron-ota && pnpm build
@@ -381,8 +414,12 @@ npm install -D /tmp/ota-pkgs/electron-ota-0*.tgz
 ```
 
 (`pnpm pack` rewrites `workspace:*` to real versions, so the tarballs are
-self-consistent.) Once published, all of this becomes `npm install
-@electron-ota/electron` + `npx electron-ota init`.
+self-consistent.)
+
+</details>
+
+Once published to npmjs for real, all of this becomes plain
+`npm install @electron-ota/electron` + `npx electron-ota init`.
 
 ## Where to go next
 

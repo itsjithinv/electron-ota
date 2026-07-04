@@ -1,0 +1,38 @@
+# Local npm registry for testing electron-ota packages without publishing to
+# npmjs. Start with `pnpm registry:local`, publish with `pnpm publish:local`.
+#
+# Anyone on localhost may publish/unpublish (the repo .npmrc supplies a dummy
+# token because the npm client insists on having one). Unknown packages proxy
+# through to npmjs, so `npm install --registry http://localhost:4873 <anything>`
+# works transparently.
+
+storage: ../.verdaccio/storage
+
+web:
+  title: electron-ota local registry
+
+auth:
+  htpasswd:
+    file: ../.verdaccio/htpasswd
+
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+
+packages:
+  '@electron-ota/*':
+    access: $all
+    publish: $all
+    unpublish: $all
+  'electron-ota':
+    access: $all
+    publish: $all
+    unpublish: $all
+  '**':
+    access: $all
+    proxy: npmjs
+
+log:
+  type: stdout
+  format: pretty
+  level: warn

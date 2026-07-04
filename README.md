@@ -82,6 +82,16 @@ pnpm test                                    # 181 unit/integration tests
 pnpm --filter @electron-ota/e2e test:e2e     # 19 Electron + browser scenarios
 ```
 
+Test the packages as a consumer without publishing to npmjs — a local
+registry with npmjs proxying:
+
+```sh
+pnpm registry:local     # Verdaccio on http://localhost:4873
+pnpm publish:local      # publish @electron-ota/* + electron-ota to it
+# in any app on your machine:
+npm install --registry http://localhost:4873 @electron-ota/electron electron-ota
+```
+
 ## License
 
 [MIT](LICENSE)
