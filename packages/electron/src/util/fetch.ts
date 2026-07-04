@@ -23,9 +23,11 @@ const requireModule = createRequire(import.meta.url);
 export function resolveFetch(explicit?: FetchLike): FetchLike {
   if (explicit) return explicit;
   return async (input, init) => {
-    if (typeof globalThis.fetch === 'function') {
-      return globalThis.fetch(input, init);
-    }
+    // Prefer Electron's net.fetch when running inside Electron: it is the
+    // blessed main-process HTTP client (proxy/cert-aware) and is present even
+    // in builds where the main process exposes no global `fetch`. Outside
+    // Electron (plain Node, unit tests) require('electron') throws and we use
+    // the platform global.
     let net: { fetch?: FetchLike } | undefined;
     try {
       ({ net } = requireModule('electron') as { net?: { fetch?: FetchLike } });
@@ -35,9 +37,12 @@ export function resolveFetch(explicit?: FetchLike): FetchLike {
     if (net && typeof net.fetch === 'function') {
       return net.fetch(input, init);
     }
+    if (typeof globalThis.fetch === 'function') {
+      return globalThis.fetch(input, init);
+    }
     throw new TypeError(
-      'no fetch implementation available — pass options.fetchImpl (globalThis.fetch is ' +
-        'absent and electron.net.fetch is unavailable)',
+      'no fetch implementation available — pass options.fetchImpl (electron.net.fetch and ' +
+        'globalThis.fetch are both unavailable)',
     );
   };
 }
