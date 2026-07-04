@@ -4,6 +4,8 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import type { S3Client } from '@aws-sdk/client-s3';
+
 /**
  * Bundle blob storage. The filesystem implementation covers self-hosting
  * (bundles live under the API's data dir and are served by the API with
@@ -106,14 +108,14 @@ export interface S3BlobStoreOptions {
   /** CDN / public-bucket base URL; set → device downloads 302 there. */
   publicBaseUrl?: string;
   /** Injected for tests (a mocked S3Client). */
-  client?: import('@aws-sdk/client-s3').S3Client;
+  client?: S3Client;
 }
 
 export class S3BlobStore implements BlobStore {
   private readonly bucket: string;
   private readonly prefix: string;
   private readonly publicBaseUrl: string | null;
-  private readonly clientPromise: Promise<import('@aws-sdk/client-s3').S3Client>;
+  private readonly clientPromise: Promise<S3Client>;
 
   constructor(private readonly options: S3BlobStoreOptions) {
     this.bucket = options.bucket;

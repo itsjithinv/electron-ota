@@ -221,7 +221,6 @@ export async function migrate(db: Db): Promise<void> {
         sql`INSERT INTO schema_migrations (version, name) VALUES (${migration.version}, ${migration.name})`,
       );
     });
-    // eslint-disable-next-line no-console
     console.log(`[migrate] applied ${migration.version} (${migration.name})`);
   }
 }

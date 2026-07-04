@@ -101,7 +101,6 @@ async function makeUpdater(
   const paths = otaPaths(dir);
   await fs.mkdir(paths.root, { recursive: true });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const updater = createElectronOtaUpdater({
     appVersion: '1.0.0',
     runtimeVersion: 'runtime-7',
@@ -113,6 +112,7 @@ async function makeUpdater(
     registerScheme: false,
     now: () => new Date(NOW),
     ...(options.fetchImpl !== undefined && { fetchImpl: options.fetchImpl }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   }) as any;
 
   updater.paths = paths;
