@@ -9,6 +9,7 @@ import {
   sha256Hex,
   signManifest,
   signRollbackDirective,
+  type UpdateManifest,
 } from '@electron-ota/core';
 
 import { deployments, projects } from '../src/db/schema';
@@ -692,7 +693,7 @@ describe('management plane: envelope refresh (cloud rollback + sequence monotoni
   it('re-signed envelope with a fresh sequence is stored and served to devices', async () => {
     const t = await testApp();
     await seedProject(t);
-    const u1 = await publishUpdate(t, { updateId: 'update_1' });
+    await publishUpdate(t, { updateId: 'update_1' });
     await publishUpdate(t, { updateId: 'update_2' });
     await deploy(t, { updateId: 'update_1' });
     await deploy(t, { updateId: 'update_2' });
@@ -711,7 +712,7 @@ describe('management plane: envelope refresh (cloud rollback + sequence monotoni
       headers: t.admin,
     });
     expect(stored.statusCode).toBe(200);
-    const storedManifest = (stored.json() as { manifest: typeof u1.manifest }).manifest;
+    const storedManifest = (stored.json() as { manifest: UpdateManifest }).manifest;
     const refreshed = { ...storedManifest, sequence: nextSequence() };
     const signature = signManifest(refreshed, {
       keyId: t.keys.keyId,
