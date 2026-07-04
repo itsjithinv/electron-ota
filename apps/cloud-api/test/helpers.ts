@@ -88,8 +88,15 @@ export async function seedProject(t: TestContext, slug = 'acme'): Promise<void> 
     payload: { slug, name: 'Acme Desktop' },
   });
   if (created.statusCode !== 201) throw new Error(`seed project failed: ${created.body}`);
-  const { ingestToken } = created.json() as { ingestToken: string };
-  t.ingestTokens[slug] = ingestToken;
+  // Event ingestion is open by default (anonymous devices can't hold a
+  // secret); opt in here so the unit suite exercises the authenticated path.
+  const rotated = await t.app.inject({
+    method: 'POST',
+    url: `/api/v1/projects/${slug}/ingest-token/rotate`,
+    headers: t.admin,
+  });
+  if (rotated.statusCode !== 201) throw new Error(`seed ingest token failed: ${rotated.body}`);
+  t.ingestTokens[slug] = (rotated.json() as { ingestToken: string }).ingestToken;
   const key = await t.app.inject({
     method: 'POST',
     url: `/api/v1/projects/${slug}/keys`,

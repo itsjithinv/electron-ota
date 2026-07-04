@@ -1,4 +1,5 @@
 import type { FetchLike } from './source/http-source';
+import { resolveFetch } from './util/fetch';
 import type { Logger } from './util/logger';
 
 export type ReportableEventType =
@@ -66,7 +67,7 @@ export class EventReporter {
 
   report(type: ReportableEventType, updateId?: string, details?: Record<string, unknown>): void {
     if (!this.enabled || this.#eventsUrl === null || this.#project === null) return;
-    const fetchImpl = this.#options.fetchImpl ?? (globalThis.fetch as FetchLike);
+    const fetchImpl = resolveFetch(this.#options.fetchImpl);
     const now = this.#options.now ?? (() => new Date());
     const event = {
       project: this.#project,

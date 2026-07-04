@@ -92,16 +92,16 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
     if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message });
     const existing = await loadProject(body.data.slug);
     if (existing) return reply.code(409).send({ error: 'project slug already exists' });
-    // 192-bit ingest token for POST /api/v1/events; only its hash is stored,
-    // the plaintext is shown exactly once (same policy as api tokens).
-    const ingestToken = newIngestToken();
-    const [row] = await db
-      .insert(projects)
-      .values({ ...body.data, ingestTokenHash: sha256Hex(ingestToken) })
-      .returning();
+    // Event ingestion is OPEN by default: OTA runs on anonymous, numerous
+    // devices that cannot hold a per-project secret (the app binary is
+    // distributable, so any embedded token is trivially extractable). A
+    // rate-limit already bounds abuse. Operators who want authenticated
+    // telemetry opt in with POST .../ingest-token/rotate, which sets the hash
+    // and starts enforcing the x-ota-ingest-token header.
+    const [row] = await db.insert(projects).values(body.data).returning();
     if (!row) return reply.code(500).send({ error: 'insert failed' });
     const { ingestTokenHash: _hash, ...publicRow } = row;
-    return reply.code(201).send({ ...publicRow, ingestToken });
+    return reply.code(201).send(publicRow);
   });
 
   app.get('/api/v1/projects/:project', async (request, reply) => {
