@@ -107,11 +107,20 @@ export class Harness {
         fakeBinaryVersion: this.overrides.fakeBinaryVersion,
       }),
     };
-    return _electron.launch({
+    const app = await _electron.launch({
       executablePath: electronBinary,
-      args: [appMain],
+      // --no-sandbox: GitHub Actions Linux runners lack the user namespaces /
+      // SUID sandbox Chromium needs, so without it the app's network/utility
+      // processes fail and every manifest fetch errors out. Harmless on macOS.
+      args: ['--no-sandbox', appMain],
       env: { ...process.env, OTA_TEST_CONFIG: JSON.stringify(config) },
     });
+    // Forward the Electron process's stderr so CI logs surface the SDK's
+    // failure reasons ([ota-app] …) instead of only the assertion diff.
+    app.process().stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(`[electron] ${chunk.toString()}`);
+    });
+    return app;
   }
 
   /** Launch and wait until start() resolved inside the app. */
