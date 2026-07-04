@@ -3,11 +3,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import {
   api,
+  login as mintSession,
   failureRate,
+  BAD_RELEASE_THRESHOLD,
+  type AppVersionCount,
+  type BinaryRelease,
   type ChannelSummary,
   type Deployment,
   type DeviceRow,
   type Project,
+  type UpdateHealthRow,
   type UpdateListItem,
 } from './api';
 import { useAuth, useToken } from './auth';
@@ -76,9 +81,10 @@ export function LoginPage() {
         data-testid="login-button"
         disabled={value.trim().length === 0}
         onClick={() => {
-          const token = value.trim();
-          api.projects(token).then(
-            () => login(token),
+          // Exchange the pasted admin/API token for a short-lived session
+          // token; only that session token is ever persisted (sessionStorage).
+          mintSession(value.trim()).then(
+            (sessionToken) => login(sessionToken),
             (loginError: unknown) => setError(String(loginError)),
           );
         }}
@@ -129,16 +135,27 @@ export function ProjectPage() {
   const { project = '' } = useParams();
   const loadChannels = useCallback(() => api.channels(token, project), [token, project]);
   const loadUpdates = useCallback(() => api.updates(token, project), [token, project]);
+  const loadHealth = useCallback(() => api.health(token, project), [token, project]);
+  const loadBinaries = useCallback(() => api.binaryReleases(token, project), [token, project]);
+  const loadAppVersions = useCallback(() => api.appVersions(token, project), [token, project]);
   const channels = usePolling(loadChannels);
   const updates = usePolling(loadUpdates);
+  const health = usePolling(loadHealth);
+  const binaries = usePolling(loadBinaries, 15000);
+  const appVersions = usePolling(loadAppVersions, 15000);
 
-  const failing = (updates.data?.updates ?? [])
-    .map((update) => ({ update, rate: failureRate(update.stats) }))
-    .filter(
-      (entry): entry is { update: UpdateListItem; rate: number } =>
-        entry.rate !== null && entry.rate > 0,
-    )
-    .sort((a, b) => b.rate - a.rate);
+  const updatesById = new Map<string, UpdateListItem>(
+    (updates.data?.updates ?? []).map((update) => [update.updateId, update]),
+  );
+  // PRIMARY signal: windowed per-device failure rate — one crash-looping
+  // device counts once. All-time event counters ride along as detail.
+  const failing = (health.data?.health ?? [])
+    .filter((row) => row.failureRate !== null && row.failureRate > 0)
+    .sort((a, b) => (b.failureRate ?? 0) - (a.failureRate ?? 0));
+  const windowDays = health.data?.windowDays ?? 7;
+  // Signature verification failures are the fleet's tamper/misconfig alarm —
+  // ANY device reporting one deserves a red banner, not a table footnote.
+  const verifyFailing = (health.data?.health ?? []).filter((row) => row.devicesVerifyFailed > 0);
 
   return (
     <Layout>
@@ -185,35 +202,151 @@ export function ProjectPage() {
         )}
       </div>
 
+      {verifyFailing.length > 0 && (
+        <div className="panel" data-testid="verify-failures">
+          <h2>
+            ⚠ Signature verification failures <span className="rate-bad">(last {windowDays}d)</span>
+          </h2>
+          <p className="error">
+            Devices rejected update signatures — a tampered bundle, a wrong key, or a broken
+            publish pipeline. Investigate before shipping anything else.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Update</th>
+                <th>Devices affected</th>
+              </tr>
+            </thead>
+            <tbody>
+              {verifyFailing.map((row) => (
+                <tr key={row.updateId}>
+                  <td>
+                    <Link to={`/projects/${project}/updates/${row.updateId}`}>
+                      <code>{row.updateId}</code>
+                    </Link>
+                  </td>
+                  <td className="rate-bad">{row.devicesVerifyFailed}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="panel">
-        <h2>Failing updates (by boot-failure rate)</h2>
+        <h2>
+          Failing updates <span className="muted">(devices failing, last {windowDays}d)</span>
+        </h2>
         {failing.length === 0 ? (
           <p className="muted" data-testid="no-failures">
-            No boot failures reported.
+            No failing devices reported in the last {windowDays} days.
           </p>
         ) : (
           <table data-testid="failing-updates">
             <thead>
               <tr>
                 <th>Update</th>
-                <th>Failure rate</th>
-                <th>Boot failures</th>
-                <th>Promoted</th>
-                <th>Rollbacks</th>
+                <th>Device failure rate ({windowDays}d)</th>
+                <th>Devices failed</th>
+                <th>Devices promoted</th>
+                <th>Verify failures (devices)</th>
+                <th className="muted">All-time events</th>
               </tr>
             </thead>
             <tbody>
-              {failing.map(({ update, rate }) => (
-                <tr key={update.updateId}>
+              {failing.map((row) => {
+                const stats = updatesById.get(row.updateId)?.stats ?? null;
+                const rate = row.failureRate ?? 0;
+                return (
+                  <tr key={row.updateId}>
+                    <td>
+                      <Link to={`/projects/${project}/updates/${row.updateId}`}>
+                        <code>{row.updateId}</code>
+                      </Link>
+                      {rate > BAD_RELEASE_THRESHOLD && <span className="badge rolled_back">bad</span>}
+                    </td>
+                    <td className={rate > BAD_RELEASE_THRESHOLD ? 'rate-bad' : ''}>
+                      {(rate * 100).toFixed(0)}%
+                    </td>
+                    <td>{row.devicesFailed}</td>
+                    <td>{row.devicesPromoted}</td>
+                    <td className={row.devicesVerifyFailed > 0 ? 'rate-bad' : ''}>
+                      {row.devicesVerifyFailed}
+                    </td>
+                    <td className="muted">
+                      {stats
+                        ? `${stats.bootFailures} boot failures · ${stats.rollbacks} rollbacks`
+                        : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="panel">
+        <h2>Binary releases</h2>
+        {(binaries.data?.releases ?? []).length === 0 ? (
+          <p className="muted">
+            None registered — <code>electron-ota release-binary</code> records which installer
+            unlocks which runtime line.
+          </p>
+        ) : (
+          <table data-testid="binary-releases">
+            <thead>
+              <tr>
+                <th>App version</th>
+                <th>Channel</th>
+                <th>Platform</th>
+                <th>Runtime</th>
+                <th>Released</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(binaries.data?.releases ?? []).map((release: BinaryRelease) => (
+                <tr key={release.id}>
                   <td>
-                    <Link to={`/projects/${project}/updates/${update.updateId}`}>
-                      <code>{update.updateId}</code>
-                    </Link>
+                    <a href={release.installerUrl} target="_blank" rel="noreferrer">
+                      <strong>{release.appVersion}</strong>
+                    </a>
                   </td>
-                  <td className="rate-bad">{(rate * 100).toFixed(0)}%</td>
-                  <td>{update.stats?.bootFailures}</td>
-                  <td>{update.stats?.promoted}</td>
-                  <td>{update.stats?.rollbacks}</td>
+                  <td>{release.channel}</td>
+                  <td>
+                    {release.platform}/{release.arch}
+                  </td>
+                  <td>
+                    <code>{release.runtimeVersion}</code>
+                  </td>
+                  <td className="muted">{formatWhen(release.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="panel">
+        <h2>
+          Shell version adoption <span className="muted">(installed binaries checking in)</span>
+        </h2>
+        {(appVersions.data?.appVersions ?? []).length === 0 ? (
+          <p className="muted">No devices have checked in yet.</p>
+        ) : (
+          <table data-testid="app-versions">
+            <thead>
+              <tr>
+                <th>App version</th>
+                <th>Devices</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(appVersions.data?.appVersions ?? []).map((row: AppVersionCount) => (
+                <tr key={row.appVersion ?? '(unknown)'}>
+                  <td>{row.appVersion ?? <span className="muted">unknown</span>}</td>
+                  <td>{row.count}</td>
                 </tr>
               ))}
             </tbody>
@@ -356,8 +489,17 @@ export function UpdateDetailPage() {
     () => api.updateDetail(token, project, updateId),
     [token, project, updateId],
   );
+  const loadHealth = useCallback(() => api.health(token, project), [token, project]);
   const { data, error } = usePolling(load);
-  const rate = data ? failureRate(data.stats) : null;
+  const healthData = usePolling(loadHealth);
+  const health: UpdateHealthRow | null =
+    healthData.data?.health.find((row) => row.updateId === updateId) ?? null;
+  const windowDays = healthData.data?.windowDays ?? 7;
+  // PRIMARY: windowed per-device rate; all-time event rate is the fallback
+  // detail when the window is empty.
+  const windowedRate = health?.failureRate ?? null;
+  const allTimeRate = data ? failureRate(data.stats) : null;
+  const verifyFailedDevices = health?.devicesVerifyFailed ?? 0;
 
   return (
     <Layout>
@@ -365,6 +507,16 @@ export function UpdateDetailPage() {
         <code>{updateId}</code>
       </h1>
       {error && <p className="error">{error}</p>}
+      {(verifyFailedDevices > 0 || (data?.stats?.verifyFailures ?? 0) > 0) && (
+        <div className="panel" data-testid="verify-failure-alarm">
+          <p className="error">
+            ⚠ {verifyFailedDevices > 0 ? `${verifyFailedDevices} device(s)` : 'Devices'} rejected
+            this update's signature{verifyFailedDevices > 0 ? ` in the last ${windowDays} days` : ''}
+            {' '}({data?.stats?.verifyFailures ?? 0} verify failures all-time). A tampered bundle,
+            wrong key, or broken publish pipeline — investigate now.
+          </p>
+        </div>
+      )}
       {data && (
         <>
           <div className="panel">
@@ -381,20 +533,39 @@ export function UpdateDetailPage() {
                 label="adoption"
                 value={`${data.adoption.devices}/${data.adoption.totalDevices}`}
               />
+              {windowedRate !== null && (
+                <Stat
+                  label={`device failure rate (${windowDays}d)`}
+                  value={`${(windowedRate * 100).toFixed(0)}%`}
+                  tone={windowedRate > BAD_RELEASE_THRESHOLD ? 'bad' : 'ok'}
+                />
+              )}
+              {health && (
+                <Stat
+                  label={`devices failed (${windowDays}d)`}
+                  value={health.devicesFailed}
+                  tone={health.devicesFailed > 0 ? 'bad' : 'ok'}
+                />
+              )}
+              <Stat
+                label="verify failures"
+                value={data.stats?.verifyFailures ?? 0}
+                tone={(data.stats?.verifyFailures ?? 0) > 0 ? 'bad' : 'ok'}
+              />
               <Stat label="downloads" value={data.stats?.downloads ?? 0} />
               <Stat label="promoted" value={data.stats?.promoted ?? 0} />
               <Stat label="healthy" value={data.stats?.healthOk ?? 0} tone="ok" />
               <Stat
-                label="boot failures"
+                label="boot failures (all-time)"
                 value={data.stats?.bootFailures ?? 0}
                 tone={(data.stats?.bootFailures ?? 0) > 0 ? 'bad' : undefined}
               />
               <Stat label="rollbacks" value={data.stats?.rollbacks ?? 0} />
-              {rate !== null && (
+              {windowedRate === null && allTimeRate !== null && (
                 <Stat
-                  label="failure rate"
-                  value={`${(rate * 100).toFixed(0)}%`}
-                  tone={rate > 0.05 ? 'bad' : 'ok'}
+                  label="failure rate (all-time events)"
+                  value={`${(allTimeRate * 100).toFixed(0)}%`}
+                  tone={allTimeRate > BAD_RELEASE_THRESHOLD ? 'bad' : 'ok'}
                 />
               )}
             </div>

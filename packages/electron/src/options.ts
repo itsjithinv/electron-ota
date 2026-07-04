@@ -20,10 +20,23 @@ export interface ElectronOtaUpdaterOptions {
    */
   project?: string;
   /**
+   * The projectId this install accepts updates for. STRONGLY RECOMMENDED:
+   * one signing key often signs several projects (shared CI), and this is
+   * what stops a validly-signed manifest for app X from being applied to
+   * app Y. When unset, cross-project pinning is disabled (a one-time warning
+   * is logged at start()).
+   */
+  projectId?: string;
+  /**
    * Trusted Ed25519 public key(s), base64 raw. A bare string derives its
    * keyId automatically; pass entries to control keyIds / trust several keys.
    */
   publicKey: string | PublicKeyEntry[];
+  /**
+   * Optional ingest token sent as the `x-ota-ingest-token` header on device
+   * telemetry event POSTs. Set it when the events endpoint requires one.
+   */
+  ingestToken?: string;
   /** Renderer version shipped inside the embedded bundle (display only). */
   currentRendererVersion?: string;
   /** Absolute path of the embedded (factory fallback) renderer directory. */
@@ -49,6 +62,29 @@ export interface ElectronOtaUpdaterOptions {
   promoteOnDidFinishLoad?: boolean;
   /** Budget for the stale-pending network check during start(). Default 3_000. */
   stalePendingCheckTimeoutMs?: number;
+  /**
+   * Bundle-download stall watchdog: if no bytes arrive for this long the
+   * download aborts with a clear error instead of hanging forever (silent
+   * proxies, antivirus-strangled sockets). The `.partial` file is kept, so
+   * the next downloadRendererUpdate() resumes where it stopped.
+   * Default 30_000.
+   */
+  downloadStallTimeoutMs?: number;
+  /**
+   * Hard ceiling on the total *decompressed* size of a renderer bundle, in
+   * bytes. Bundle extraction refuses to write past this — both up front from
+   * the zip's declared sizes and, authoritatively, from the actual bytes
+   * streamed out — so a signed-but-pathological or buggy bundle (a small zip
+   * that inflates to tens of gigabytes) can never fill the user's disk and
+   * corrupt a live database mid-write. Signing does not protect against this:
+   * it is hostile/broken *content*, and the publisher key could be its source.
+   *
+   * When unset the cap is derived per-bundle as `max(500 MB, 20× the
+   * compressed zip size)` — generous for a real renderer bundle, while 20×
+   * still trips well below any zip-bomb ratio. Set an explicit number to
+   * override (e.g. a stricter fixed cap for a known-small renderer).
+   */
+  maxDecompressedBytes?: number;
   /**
    * Optional full-binary-update integration (e.g. electronUpdaterAdapter()).
    * Consulted when a renderer OTA is rejected because the installed shell is
@@ -79,6 +115,8 @@ export interface ResolvedOptions {
   channel: string;
   updateUrl: string;
   project: string | undefined;
+  projectId: string | undefined;
+  ingestToken: string | undefined;
   publicKeys: PublicKeyEntry[];
   currentRendererVersion: string;
   embeddedBundlePath: string;
@@ -88,6 +126,8 @@ export interface ResolvedOptions {
   probationFailureAction: 'relaunch' | 'quit';
   promoteOnDidFinishLoad: boolean;
   stalePendingCheckTimeoutMs: number;
+  downloadStallTimeoutMs: number;
+  maxDecompressedBytes: number | undefined;
   binaryUpdates: BinaryUpdateAdapter | undefined;
   registerScheme: boolean;
   protocolScheme: string;
@@ -122,6 +162,8 @@ export function resolveOptions(options: ElectronOtaUpdaterOptions): ResolvedOpti
     channel: options.channel,
     updateUrl: options.updateUrl,
     project: options.project,
+    projectId: options.projectId,
+    ingestToken: options.ingestToken,
     publicKeys,
     currentRendererVersion: options.currentRendererVersion ?? options.appVersion,
     embeddedBundlePath: options.embeddedBundlePath,
@@ -131,6 +173,8 @@ export function resolveOptions(options: ElectronOtaUpdaterOptions): ResolvedOpti
     probationFailureAction: options.probationFailureAction ?? 'relaunch',
     promoteOnDidFinishLoad: options.promoteOnDidFinishLoad ?? false,
     stalePendingCheckTimeoutMs: options.stalePendingCheckTimeoutMs ?? 3_000,
+    downloadStallTimeoutMs: options.downloadStallTimeoutMs ?? 30_000,
+    maxDecompressedBytes: options.maxDecompressedBytes,
     binaryUpdates: options.binaryUpdates,
     registerScheme: options.registerScheme ?? true,
     protocolScheme: options.protocolScheme ?? 'app',

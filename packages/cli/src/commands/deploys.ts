@@ -1,10 +1,10 @@
 import path from 'node:path';
 
-import { signRollbackDirective, verifyCheckResponse } from '@electron-ota/core';
+import { updateManifestSchema, verifyCheckResponse } from '@electron-ota/core';
 
-import { loadConfig } from '../config';
+import { loadConfig, type CliConfig } from '../config';
 import { CliError, type CliContext } from '../context';
-import { loadPrivateKey } from '../keys';
+import { createSigner, type Signer } from '../signer';
 import {
   channelRuntimeState,
   readIndex,
@@ -12,7 +12,61 @@ import {
   recordDeployment,
   writeChannelPointers,
   writeIndex,
+  type SignedEnvelope,
 } from '../tree';
+
+/** Default / maximum lifetime of a rollback-to-embedded directive, in hours. */
+export const DEFAULT_DIRECTIVE_EXPIRES_HOURS = 48;
+export const MAX_DIRECTIVE_EXPIRES_HOURS = 720;
+
+/**
+ * Re-sign an already-published manifest with a fresh `sequence`. Devices
+ * enforce sequence monotonicity as their downgrade guard, so re-serving the
+ * ORIGINAL signed envelope of an older update (promote/rollback) would be
+ * rejected as a stale manifest. The immutable /u/<id>/manifest.json is left
+ * untouched; only the channel pointer carries the re-signed envelope.
+ * `createdAt` is preserved — the build did not change, only the deployment.
+ */
+async function resignWithFreshSequence(
+  envelope: SignedEnvelope,
+  config: CliConfig,
+  signer: Signer,
+): Promise<SignedEnvelope> {
+  const manifest = updateManifestSchema.parse({
+    ...envelope.manifest,
+    projectId: envelope.manifest.projectId ?? config.project,
+    sequence: Date.now(),
+  });
+  let signature;
+  try {
+    signature = await signer.signManifest(manifest);
+  } catch (error) {
+    throw new CliError(
+      `re-pointing a channel re-signs the target manifest with a fresh sequence, which needs the ` +
+        `project signing key. ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const verdict = verifyCheckResponse({ type: 'update', manifest, signature }, [
+    { keyId: config.keys.keyId, publicKey: config.keys.publicKey },
+  ]);
+  if (!verdict.ok) {
+    throw new CliError(
+      `refusing to publish: re-signed manifest does not verify against the configured public key ` +
+        `(${verdict.reason}) — run "electron-ota keys generate" to fix the key/config mismatch`,
+    );
+  }
+  return { manifest, signature };
+}
+
+export function resolveExpiry(now: Date, expiresHours: number | undefined): string {
+  const hours = expiresHours ?? DEFAULT_DIRECTIVE_EXPIRES_HOURS;
+  if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_DIRECTIVE_EXPIRES_HOURS) {
+    throw new CliError(
+      `--expires-hours must be a positive number of hours (max ${MAX_DIRECTIVE_EXPIRES_HOURS}), got: ${expiresHours}`,
+    );
+  }
+  return new Date(now.getTime() + hours * 3_600_000).toISOString();
+}
 
 export interface PromoteOptions {
   updateId: string;
@@ -22,22 +76,25 @@ export interface PromoteOptions {
 
 /**
  * `promote <updateId> --channel <ch>` — repoint a channel at an
- * already-published, already-signed update. The manifest's `channel` field
- * keeps its origin channel (it is inside the signature); devices do not gate
- * on it — the channel a device follows is the URL path it fetches.
+ * already-published update, re-signed with a fresh sequence (devices refuse
+ * manifests older than the last one they accepted). The manifest's `channel`
+ * field keeps its origin channel (it is inside the signature); devices do not
+ * gate on it — the channel a device follows is the URL path it fetches.
  */
 export async function runPromote(options: PromoteOptions, ctx: CliContext): Promise<void> {
   const config = await loadConfig(ctx);
   const staticRoot = path.resolve(ctx.cwd, options.staticOut ?? config.static.out);
   const envelope = await readPublishedUpdate(staticRoot, options.updateId);
+  const signer = await createSigner(config, ctx);
+  const resigned = await resignWithFreshSequence(envelope, config, signer);
 
-  const runtimeVersions = envelope.manifest.runtimeCompatibility.runtimeVersions;
-  const platforms = envelope.manifest.platforms ?? config.platforms;
-  const arches = envelope.manifest.arches ?? config.arches;
+  const runtimeVersions = resigned.manifest.runtimeCompatibility.runtimeVersions;
+  const platforms = resigned.manifest.platforms ?? config.platforms;
+  const arches = resigned.manifest.arches ?? config.arches;
   const written = await writeChannelPointers(
     staticRoot,
     { channel: options.channel, platforms, arches, runtimeVersions },
-    { type: 'update', manifest: envelope.manifest, signature: envelope.signature },
+    { type: 'update', manifest: resigned.manifest, signature: resigned.signature },
   );
 
   const index = await readIndex(staticRoot);
@@ -51,7 +108,7 @@ export async function runPromote(options: PromoteOptions, ctx: CliContext): Prom
   await writeIndex(staticRoot, index);
 
   ctx.log(
-    `✓ promoted ${options.updateId} to ${options.channel} (${written} channel manifests updated)`,
+    `✓ promoted ${options.updateId} to ${options.channel} (${written} channel manifests updated, sequence ${resigned.manifest.sequence})`,
   );
 }
 
@@ -64,6 +121,8 @@ export interface RollbackOptions {
   runtime?: string;
   reason?: string;
   staticOut?: string;
+  /** Directive lifetime in hours (default 48, max 720). Only used with --to embedded. */
+  expiresHours?: number;
 }
 
 /**
@@ -73,6 +132,10 @@ export interface RollbackOptions {
  * - `--to <updateId>`: repoint at a specific published update
  * - `--to embedded` / `--directive rollback-to-embedded`: publish a SIGNED
  *   rollBackToEmbedded directive — devices abandon OTA state entirely
+ * Update rollbacks re-sign the target manifest with a fresh sequence, because
+ * devices reject manifests with a sequence older than the last accepted one.
+ * Directives are scoped to this project + channel and expire (one-shot per
+ * device); re-issue the rollback if the incident outlasts the expiry window.
  * Devices that already staged the rolled-back update discard it on next
  * launch via stale-pending protection.
  */
@@ -81,16 +144,22 @@ export async function runRollback(options: RollbackOptions, ctx: CliContext): Pr
   const staticRoot = path.resolve(ctx.cwd, options.staticOut ?? config.static.out);
   const runtimeVersion = options.runtime ?? config.runtimeVersion;
   const index = await readIndex(staticRoot);
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
 
   if (options.to === 'embedded' || options.directive === 'rollback-to-embedded') {
-    const signingKey = await loadPrivateKey(config, ctx);
+    const signer = await createSigner(config, ctx);
+    // Scoped + perishable: projectId/channel stop the directive being replayed
+    // against another app or channel that shares this signing key, expiresAt
+    // bounds how long a captured copy stays usable from a hijacked host.
     const directive = {
       type: 'rollBackToEmbedded' as const,
+      projectId: config.project,
+      channel: options.channel,
       ...(options.reason !== undefined && { reason: options.reason }),
-      parameters: { issuedAt: now },
+      parameters: { issuedAt: now, expiresAt: resolveExpiry(nowDate, options.expiresHours) },
     };
-    const signature = signRollbackDirective(directive, signingKey);
+    const signature = await signer.signDirective(directive);
     const response = { ...directive, signature };
 
     const verdict = verifyCheckResponse(response, [
@@ -121,7 +190,10 @@ export async function runRollback(options: RollbackOptions, ctx: CliContext): Pr
     });
     await writeIndex(staticRoot, index);
     ctx.log(
-      `✓ ${options.channel} now serves a signed rollback-to-embedded directive (${written} manifests)`,
+      `✓ ${options.channel} now serves a signed rollback-to-embedded directive (${written} manifests, expires ${directive.parameters.expiresAt})`,
+    );
+    ctx.log(
+      `  directives are one-shot per device and expire — re-issue if the incident outlasts the window`,
     );
     return;
   }
@@ -134,16 +206,18 @@ export async function runRollback(options: RollbackOptions, ctx: CliContext): Pr
         `(supports: ${envelope.manifest.runtimeCompatibility.runtimeVersions.join(', ')})`,
     );
   }
+  const signer = await createSigner(config, ctx);
+  const resigned = await resignWithFreshSequence(envelope, config, signer);
 
   const written = await writeChannelPointers(
     staticRoot,
     {
       channel: options.channel,
-      platforms: envelope.manifest.platforms ?? config.platforms,
-      arches: envelope.manifest.arches ?? config.arches,
+      platforms: resigned.manifest.platforms ?? config.platforms,
+      arches: resigned.manifest.arches ?? config.arches,
       runtimeVersions: [runtimeVersion],
     },
-    { type: 'update', manifest: envelope.manifest, signature: envelope.signature },
+    { type: 'update', manifest: resigned.manifest, signature: resigned.signature },
   );
   recordDeployment(index, {
     channel: options.channel,
@@ -155,7 +229,7 @@ export async function runRollback(options: RollbackOptions, ctx: CliContext): Pr
   });
   await writeIndex(staticRoot, index);
   ctx.log(
-    `✓ rolled ${options.channel} (${runtimeVersion}) back to ${targetId} (${written} manifests)`,
+    `✓ rolled ${options.channel} (${runtimeVersion}) back to ${targetId} (${written} manifests, sequence ${resigned.manifest.sequence})`,
   );
 }
 

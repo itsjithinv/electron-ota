@@ -85,6 +85,37 @@ function isTrackedByGit(cwd: string, file: string): boolean {
   }
 }
 
+/**
+ * Post-rotation guardrail: publishing with a freshly-rotated key is REJECTED
+ * by every install whose binary does not yet embed the new public key —
+ * verification fails and those devices stop updating until they take a binary
+ * update. Warn (never block) on the first publish after a rotation:
+ * `currentKeyInHistory` is true once the active keyId has appeared in a
+ * previously published update, `false`/'unknown' otherwise (unknown = the
+ * history predates keyId recording, or there is no history to consult).
+ */
+export function warnIfFreshlyRotatedKey(
+  ctx: CliContext,
+  config: CliConfig,
+  currentKeyInHistory: boolean | 'unknown',
+): void {
+  if (config.retiredKeys.length === 0 || currentKeyInHistory === true) return;
+  ctx.log('');
+  ctx.log(`⚠  PUBLISHING WITH A ROTATED KEY (${config.keys.keyId})`);
+  ctx.log(
+    `   This looks like the first publish signed with ${config.keys.keyId} since a key rotation.`,
+  );
+  ctx.log(
+    '   Installs whose binaries do NOT yet embed the new public key will REJECT this update',
+  );
+  ctx.log('   and stop updating until they take a binary update.');
+  ctx.log(
+    '   Confirm your fleet has adopted a binary embedding the new key before publishing.',
+  );
+  ctx.log('   Publishing anyway — this is a warning, not a gate.');
+  ctx.log('');
+}
+
 /** Ensure `.electron-ota/keys/` is gitignored; create .gitignore if needed. */
 export async function ensureKeysGitignored(ctx: CliContext): Promise<void> {
   const gitignore = path.join(ctx.cwd, '.gitignore');

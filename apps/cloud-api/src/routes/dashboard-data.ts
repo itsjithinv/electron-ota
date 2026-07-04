@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { authenticate, canAccessProject, type AuthConfig, type AuthResult } from '../auth';
 import type { Db } from '../db/client';
-import { deployments, devices, projects, updateStats, updates } from '../db/schema';
+import { deployments, deviceEvents, devices, projects, updateStats, updates } from '../db/schema';
 
 export interface DashboardDataDeps {
   db: Db;
@@ -182,6 +182,67 @@ export function registerDashboardDataRoutes(app: FastifyInstance, deps: Dashboar
       adoption: { devices: adopted?.count ?? 0, totalDevices: totalDevices?.count ?? 0 },
       breakdown,
     });
+  });
+
+  /**
+   * Windowed per-update fleet health: DISTINCT devices, not raw event counts,
+   * so one crash-looping machine cannot dominate the failure rate. Matches
+   * `updateHealthSchema` from the server contract.
+   */
+  app.get('/api/v1/projects/:project/health', async (request, reply) => {
+    const scope = await requireProject(request, reply);
+    if (!scope) return;
+    const query = request.query as { windowDays?: string };
+    const windowDays = Math.min(Math.max(Math.trunc(Number(query.windowDays ?? 7)) || 7, 1), 90);
+    const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+
+    const rows = await db
+      .select({
+        updateId: deviceEvents.updateId,
+        devicesPromoted: sql<number>`count(distinct ${deviceEvents.deviceId}) filter (where ${deviceEvents.type} in ('promoted', 'health_ok'))::int`,
+        devicesFailed: sql<number>`count(distinct ${deviceEvents.deviceId}) filter (where ${deviceEvents.type} in ('boot_failure', 'rolled_back'))::int`,
+        devicesVerifyFailed: sql<number>`count(distinct ${deviceEvents.deviceId}) filter (where ${deviceEvents.type} = 'verify_failure')::int`,
+      })
+      .from(deviceEvents)
+      .where(
+        and(
+          eq(deviceEvents.projectId, scope.project.id),
+          gte(deviceEvents.receivedAt, since),
+          isNotNull(deviceEvents.updateId),
+        ),
+      )
+      .groupBy(deviceEvents.updateId);
+
+    return reply.send({
+      windowDays,
+      health: rows.map((row) => {
+        const denominator = row.devicesPromoted + row.devicesFailed;
+        return {
+          updateId: row.updateId as string,
+          windowDays,
+          devicesPromoted: row.devicesPromoted,
+          devicesFailed: row.devicesFailed,
+          devicesVerifyFailed: row.devicesVerifyFailed,
+          failureRate: denominator === 0 ? null : row.devicesFailed / denominator,
+        };
+      }),
+    });
+  });
+
+  /** Shell (installed binary) version adoption: GROUP BY over check-ins. */
+  app.get('/api/v1/projects/:project/app-versions', async (request, reply) => {
+    const scope = await requireProject(request, reply);
+    if (!scope) return;
+    const query = request.query as { limit?: string };
+    const limit = Math.min(Number(query.limit ?? 20) || 20, 100);
+    const rows = await db
+      .select({ appVersion: devices.appVersion, count: sql<number>`count(*)::int` })
+      .from(devices)
+      .where(eq(devices.projectId, scope.project.id))
+      .groupBy(devices.appVersion)
+      .orderBy(desc(sql`count(*)`))
+      .limit(limit);
+    return reply.send({ appVersions: rows });
   });
 
   /** Devices table (most recently seen first). */

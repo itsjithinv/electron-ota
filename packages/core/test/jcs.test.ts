@@ -69,3 +69,18 @@ describe('canonicalize (RFC 8785 JCS)', () => {
     expect(canonicalize({ a: shared, b: shared })).toBe('{"a":{"x":1},"b":{"x":1}}');
   });
 });
+
+describe('lone surrogates (RFC 8785 portability)', () => {
+  it('rejects lone surrogates in string values and property names', () => {
+    expect(() => canonicalize('\uD800')).toThrow(CanonicalizationError);
+    expect(() => canonicalize('trailing high \uD83D')).toThrow(CanonicalizationError);
+    expect(() => canonicalize('\uDC00 leading low')).toThrow(CanonicalizationError);
+    expect(() => canonicalize({ ['bad\uD800key']: 1 })).toThrow(CanonicalizationError);
+    expect(() => canonicalize({ nested: ['ok', '\uDFFF'] })).toThrow(CanonicalizationError);
+  });
+
+  it('accepts well-formed astral characters (proper surrogate pairs)', () => {
+    expect(canonicalize('emoji 😀 fine')).toBe(JSON.stringify('emoji 😀 fine'));
+    expect(canonicalize({ '💾': '𝕊' })).toBe('{"💾":"𝕊"}');
+  });
+});

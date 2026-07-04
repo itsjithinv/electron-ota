@@ -55,10 +55,12 @@ test('bad-deploy drill: failures appear, rollback button recovers the channel', 
 
     // --- Fleet: 40 devices adopt v1.
     const fleet = Array.from({ length: 40 }, (_, i) => `drill-device-${i}`);
+    const ingestToken = await fetchIngestToken(api.url, 'acme');
     await simulateFleetCheckIn(api.url, fleet, v1.updateId);
     await postEvents(
       api.url,
       fleet.map((deviceId) => event(deviceId, v1.updateId, 'promoted')),
+      ingestToken,
     );
 
     // --- Developer: the BROKEN v2 goes out at 10%.
@@ -76,12 +78,16 @@ test('bad-deploy drill: failures appear, rollback button recovers the channel', 
     expect(victims.length).toBeGreaterThan(0); // ~4 of 40
     expect(victims.length).toBeLessThan(20);
     for (const deviceId of victims) {
-      await postEvents(api.url, [
-        event(deviceId, v2.updateId, 'staged'),
-        event(deviceId, v2.updateId, 'boot_failure'),
-        event(deviceId, v2.updateId, 'boot_failure'),
-        event(deviceId, v2.updateId, 'rolled_back'),
-      ]);
+      await postEvents(
+        api.url,
+        [
+          event(deviceId, v2.updateId, 'staged'),
+          event(deviceId, v2.updateId, 'boot_failure'),
+          event(deviceId, v2.updateId, 'boot_failure'),
+          event(deviceId, v2.updateId, 'rolled_back'),
+        ],
+        ingestToken,
+      );
     }
 
     // --- Operator: opens the dashboard.
@@ -138,13 +144,28 @@ function event(deviceId: string, updateId: string, type: string) {
   };
 }
 
-async function postEvents(apiUrl: string, events: unknown[]): Promise<void> {
+/** Events require the project's ingest token now; rotate to obtain one. */
+async function fetchIngestToken(apiUrl: string, slug: string): Promise<string> {
+  const response = await fetch(`${apiUrl}/api/v1/projects/${slug}/ingest-token/rotate`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+  });
+  if (!response.ok) throw new Error(`ingest token rotate failed: ${response.status}`);
+  return ((await response.json()) as { ingestToken: string }).ingestToken;
+}
+
+async function postEvents(
+  apiUrl: string,
+  events: unknown[],
+  ingestToken: string,
+): Promise<void> {
   for (let i = 0; i < events.length; i += 100) {
-    await fetch(`${apiUrl}/api/v1/events`, {
+    const response = await fetch(`${apiUrl}/api/v1/events`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-ota-ingest-token': ingestToken },
       body: JSON.stringify(events.slice(i, i + 100)),
     });
+    if (!response.ok) throw new Error(`event ingest failed: ${response.status}`);
   }
 }
 

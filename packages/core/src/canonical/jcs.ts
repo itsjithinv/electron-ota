@@ -21,6 +21,24 @@ export class CanonicalizationError extends Error {
   }
 }
 
+/**
+ * A high surrogate not followed by a low one, or a low surrogate not preceded
+ * by a high one. Such strings are not valid Unicode: Node's JSON.stringify
+ * escapes them, but other JCS implementations (Go, Java) reject or replace
+ * them, so a payload containing one would sign here and fail verification
+ * elsewhere. Consistent with this module's "hard rejection of anything that
+ * does not round-trip" philosophy, we refuse at sign time.
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function assertWellFormed(s: string, what: string): void {
+  if (LONE_SURROGATE.test(s)) {
+    throw new CanonicalizationError(
+      `${what} contains a lone surrogate (invalid Unicode) and cannot be canonicalized portably`,
+    );
+  }
+}
+
 export function canonicalize(value: unknown): string {
   return serialize(value, new Set());
 }
@@ -43,6 +61,7 @@ function serialize(value: unknown, seen: Set<object>): string {
       // by RFC 8785 (including -0 -> "0").
       return JSON.stringify(value);
     case 'string':
+      assertWellFormed(value, 'string value');
       return JSON.stringify(value);
     case 'undefined':
     case 'function':
@@ -79,6 +98,7 @@ function serialize(value: unknown, seen: Set<object>): string {
           `property "${key}" is undefined; drop it or use null before signing`,
         );
       }
+      assertWellFormed(key, `property name ${JSON.stringify(key)}`);
       entries.push(`${JSON.stringify(key)}:${serialize(propertyValue, seen)}`);
     }
     return `{${entries.join(',')}}`;

@@ -13,6 +13,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1079.0",
+    "@aws-sdk/lib-storage": "^3.1079.0",
+    "@aws-sdk/s3-request-presigner": "^3.1079.0",
     "@electric-sql/pglite": "^0.2.14",
     "@electron-ota/core": "workspace:*",
     "@electron-ota/server-contract": "workspace:*",

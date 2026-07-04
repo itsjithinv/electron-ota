@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { verifyCheckResponse } from '@electron-ota/core';
 
-import { deploy, manifestUrl, publishUpdate, seedProject, testApp } from './helpers';
+import { deploy, ingestHeaders, manifestUrl, publishUpdate, seedProject, testApp } from './helpers';
 
 describe('device plane: manifest checks', () => {
   it('404s unknown projects and serves noUpdate for empty channels', async () => {
@@ -150,7 +150,7 @@ describe('device plane: manifest checks', () => {
 });
 
 describe('device plane: bundles and events', () => {
-  it('serves bundles with Range support', async () => {
+  it('serves bundles with Range support and Content-Range headers', async () => {
     const t = await testApp();
     await seedProject(t);
     const { zip } = await publishUpdate(t, { updateId: 'update_1' });
@@ -158,15 +158,82 @@ describe('device plane: bundles and events', () => {
     const full = await t.app.inject({ url: '/p/acme/u/update_1/bundle.zip' });
     expect(full.statusCode).toBe(200);
     expect(full.rawPayload.equals(zip)).toBe(true);
+    expect(full.headers['accept-ranges']).toBe('bytes');
 
+    // Open-ended range: bytes=4-
     const partial = await t.app.inject({
       url: '/p/acme/u/update_1/bundle.zip',
       headers: { range: 'bytes=4-' },
     });
     expect(partial.statusCode).toBe(206);
     expect(partial.rawPayload.equals(zip.subarray(4))).toBe(true);
+    expect(partial.headers['content-range']).toBe(`bytes 4-${zip.length - 1}/${zip.length}`);
+    expect(partial.headers['accept-ranges']).toBe('bytes');
+
+    // Bounded range: bytes=2-5 (inclusive)
+    const bounded = await t.app.inject({
+      url: '/p/acme/u/update_1/bundle.zip',
+      headers: { range: 'bytes=2-5' },
+    });
+    expect(bounded.statusCode).toBe(206);
+    expect(bounded.rawPayload.equals(zip.subarray(2, 6))).toBe(true);
+    expect(bounded.headers['content-range']).toBe(`bytes 2-5/${zip.length}`);
+    expect(Number(bounded.headers['content-length'])).toBe(4);
+
+    // Out-of-bounds start → 416 with the total size.
+    const overshoot = await t.app.inject({
+      url: '/p/acme/u/update_1/bundle.zip',
+      headers: { range: `bytes=${zip.length}-` },
+    });
+    expect(overshoot.statusCode).toBe(416);
+    expect(overshoot.headers['content-range']).toBe(`bytes */${zip.length}`);
+
+    // Unsupported form (suffix range) degrades to a full 200.
+    const suffix = await t.app.inject({
+      url: '/p/acme/u/update_1/bundle.zip',
+      headers: { range: 'bytes=-5' },
+    });
+    expect(suffix.statusCode).toBe(200);
+    expect(suffix.rawPayload.equals(zip)).toBe(true);
 
     expect((await t.app.inject({ url: '/p/acme/u/ghost/bundle.zip' })).statusCode).toBe(404);
+  });
+
+  it('serves bundles as immutable with a strong ETag and honors If-None-Match', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    const { manifest } = await publishUpdate(t, { updateId: 'update_1' });
+
+    const first = await t.app.inject({ url: '/p/acme/u/update_1/bundle.zip' });
+    expect(first.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    const etag = first.headers['etag'] as string;
+    expect(etag).toBe(`"${manifest.bundle.sha256}"`);
+
+    const cached = await t.app.inject({
+      url: '/p/acme/u/update_1/bundle.zip',
+      headers: { 'if-none-match': etag },
+    });
+    expect(cached.statusCode).toBe(304);
+    expect(cached.rawPayload.length).toBe(0);
+  });
+
+  it('302-redirects bundle downloads when the blob store has a public URL', async () => {
+    const { FsBlobStore } = await import('../src/blob');
+    const { mkdtemp } = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'ota-public-'));
+    const fsStore = new FsBlobStore(dir);
+    const store = Object.assign(fsStore, {
+      publicUrl: (key: string) => `https://cdn.example/${key}`,
+    });
+    const t = await testApp({ blobs: store });
+    await seedProject(t);
+    await publishUpdate(t, { updateId: 'update_1' });
+
+    const response = await t.app.inject({ url: '/p/acme/u/update_1/bundle.zip' });
+    expect(response.statusCode).toBe(302);
+    expect(response.headers['location']).toBe('https://cdn.example/acme/u/update_1/bundle.zip');
   });
 
   it('ingests event batches and aggregates update stats', async () => {
@@ -186,6 +253,7 @@ describe('device plane: bundles and events', () => {
     const response = await t.app.inject({
       method: 'POST',
       url: '/api/v1/events',
+      headers: ingestHeaders(t),
       payload: [
         event('d1', 'download_complete'),
         event('d1', 'staged'),
@@ -195,6 +263,7 @@ describe('device plane: bundles and events', () => {
         event('d2', 'boot_failure'),
         event('d2', 'boot_failure'),
         event('d2', 'rolled_back'),
+        event('d2', 'verify_failure'),
       ],
     });
     expect(response.statusCode).toBe(202);
@@ -209,15 +278,167 @@ describe('device plane: bundles and events', () => {
       healthOk: 1,
       bootFailures: 2,
       rollbacks: 1,
+      verifyFailures: 1,
     });
+  });
+
+  it('records binary (full-app) update funnel events', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    const now = new Date().toISOString();
+    const response = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: ingestHeaders(t),
+      payload: [
+        'binary_update_available',
+        'binary_download_start',
+        'binary_downloaded',
+        'binary_install_started',
+      ].map((type) => ({
+        project: 'acme',
+        deviceId: 'd1',
+        channel: 'production',
+        type,
+        timestamp: now,
+        details: { appVersion: '4.0.0' },
+      })),
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toEqual({ accepted: 4 });
+
+    const { deviceEvents } = await import('../src/db/schema');
+    const rows = await t.db.select({ type: deviceEvents.type }).from(deviceEvents);
+    expect(rows.map((r) => r.type).sort()).toEqual([
+      'binary_download_start',
+      'binary_downloaded',
+      'binary_install_started',
+      'binary_update_available',
+    ]);
+  });
+
+  it('requires the ingest token when the project has one', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    const payload = [
+      {
+        project: 'acme',
+        deviceId: 'd1',
+        channel: 'production',
+        type: 'check',
+        timestamp: new Date().toISOString(),
+      },
+    ];
+
+    // No header, wrong token → 401.
+    const missing = await t.app.inject({ method: 'POST', url: '/api/v1/events', payload });
+    expect(missing.statusCode).toBe(401);
+    const wrong = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: { 'x-ota-ingest-token': 'otai_wrong' },
+      payload,
+    });
+    expect(wrong.statusCode).toBe(401);
+
+    // Correct token → accepted.
+    const ok = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: ingestHeaders(t),
+      payload,
+    });
+    expect(ok.statusCode).toBe(202);
+
+    // Rotation invalidates the old token.
+    const rotated = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/projects/acme/ingest-token/rotate',
+      headers: t.admin,
+    });
+    const { ingestToken: fresh } = rotated.json() as { ingestToken: string };
+    const stale = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: ingestHeaders(t), // pre-rotation plaintext
+      payload,
+    });
+    expect(stale.statusCode).toBe(401);
+    const renewed = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: { 'x-ota-ingest-token': fresh },
+      payload,
+    });
+    expect(renewed.statusCode).toBe(202);
+  });
+
+  it('keeps accepting unauthenticated events for legacy projects without a token', async () => {
+    const t = await testApp();
+    await seedProject(t);
+    // Simulate a pre-ingest-token project: null out the stored hash.
+    const { projects } = await import('../src/db/schema');
+    const { eq } = await import('drizzle-orm');
+    await t.db
+      .update(projects)
+      .set({ ingestTokenHash: null })
+      .where(eq(projects.slug, 'acme'));
+
+    const open = await t.app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      payload: [
+        {
+          project: 'acme',
+          deviceId: 'd1',
+          channel: 'production',
+          type: 'check',
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    });
+    expect(open.statusCode).toBe(202);
+  });
+
+  it('rate-limits event ingestion per IP', async () => {
+    const t = await testApp({ eventsRateLimit: { capacity: 3, refillPerMinute: 3 } });
+    await seedProject(t);
+    const payload = [
+      {
+        project: 'acme',
+        deviceId: 'd1',
+        channel: 'production',
+        type: 'check',
+        timestamp: new Date().toISOString(),
+      },
+    ];
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const response = await t.app.inject({
+        method: 'POST',
+        url: '/api/v1/events',
+        headers: ingestHeaders(t),
+        payload,
+      });
+      statuses.push(response.statusCode);
+    }
+    expect(statuses.slice(0, 3)).toEqual([202, 202, 202]);
+    expect(statuses[3]).toBe(429);
+    expect(statuses[4]).toBe(429);
   });
 
   it('rejects malformed event batches but tolerates unknown projects', async () => {
     const t = await testApp();
     await seedProject(t);
     expect(
-      (await t.app.inject({ method: 'POST', url: '/api/v1/events', payload: [{ nope: true }] }))
-        .statusCode,
+      (
+        await t.app.inject({
+          method: 'POST',
+          url: '/api/v1/events',
+          headers: ingestHeaders(t),
+          payload: [{ nope: true }],
+        })
+      ).statusCode,
     ).toBe(400);
     const orphan = await t.app.inject({
       method: 'POST',

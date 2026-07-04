@@ -28,14 +28,34 @@ export async function createDeterministicZip(
   }
 
   const files: string[] = [];
+  const rejected: string[] = [];
   for (const entry of entries) {
-    if (!entry.isFile()) continue;
     const absolute = path.join(entry.parentPath, entry.name);
     const relative = path.relative(dir, absolute).split(path.sep).join('/');
+    // Symlinks (and anything else that is not a plain file or directory —
+    // sockets, FIFOs, devices) must fail the publish instead of silently
+    // vanishing from the bundle. pnpm's node_modules layout is symlink-heavy,
+    // so "it zipped fine" while dropping every linked file is a real trap.
+    // Bundles must be self-contained: symlinks do not survive extraction and
+    // are rejected by the SDK extractor anyway.
+    if (entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory())) {
+      rejected.push(relative);
+      continue;
+    }
+    if (!entry.isFile()) continue;
     if (!isSafeRelativePath(relative)) {
       throw new CliError(`renderer contains a file with an unsafe path: ${relative}`);
     }
     files.push(relative);
+  }
+  if (rejected.length > 0) {
+    rejected.sort();
+    throw new CliError(
+      `renderer contains entries that cannot be published: ${rejected.join(', ')} — ` +
+        `bundles must be self-contained regular files; symlinks (e.g. pnpm node_modules) and ` +
+        `special files do not survive extraction and are rejected by the SDK extractor. ` +
+        `Copy the real files into the renderer output instead.`,
+    );
   }
   if (files.length === 0) {
     throw new CliError(`renderer directory is empty: ${dir} — build your renderer first`);

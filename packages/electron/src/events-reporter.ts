@@ -33,6 +33,8 @@ export interface EventReporterOptions {
   project?: string | undefined;
   channel: string;
   deviceId: string;
+  /** Sent as the `x-ota-ingest-token` header when the endpoint requires one. */
+  ingestToken?: string | undefined;
   fetchImpl?: FetchLike | undefined;
   logger: Logger;
   now?: () => Date;
@@ -77,7 +79,12 @@ export class EventReporter {
     };
     void fetchImpl(this.#eventsUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(this.#options.ingestToken !== undefined && {
+          'x-ota-ingest-token': this.#options.ingestToken,
+        }),
+      },
       body: JSON.stringify([event]),
       signal: AbortSignal.timeout(5_000),
     })

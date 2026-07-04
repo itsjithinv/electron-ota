@@ -6,11 +6,14 @@ import path from 'node:path';
 import {
   createInitialSessionState,
   discardPending,
+  IllegalTransitionError,
   isBlacklisted,
   isCompatible,
   isPendingStale,
   planBoot,
   promote,
+  recordAcceptedSequence,
+  recordDirectiveApplied,
   rollbackToEmbedded as slotRollbackToEmbedded,
   rollbackToPrevious as slotRollbackToPrevious,
   sessionReducer,
@@ -18,6 +21,7 @@ import {
   verifyCheckResponse,
   verifyManifestSignature,
   type CheckResponse,
+  type CheckResponseExpectations,
   type SessionEvent,
   type SessionState,
   type SignatureEnvelope,
@@ -50,12 +54,13 @@ import {
   collectGarbage,
   purgeIncompatibleUpdates,
   readStoredManifest,
-  storedUpdateExists,
+  repairBootTarget,
 } from './storage/gc';
 import { MutationLock } from './storage/lock';
 import { StateStore } from './storage/state-store';
 import { writeFileAtomic } from './util/atomic';
 import { createFileLogger, silentLogger, type Logger } from './util/logger';
+import { isTransientRenameError, withRetries } from './util/retry';
 
 // Electron is a peer dependency loaded lazily so this module stays importable
 // (and unit-testable) in plain Node. The type-only import adds no runtime dep.
@@ -66,6 +71,14 @@ const requireModule = createRequire(import.meta.url);
 function getElectron(): ElectronApi {
   return requireModule('electron') as ElectronApi;
 }
+
+/**
+ * "Try again later" — the session is mid check/download/verify. Returned
+ * instead of letting core's IllegalTransitionError escape, so a periodic
+ * `setInterval(() => updater.checkForRendererUpdate())` can never produce an
+ * unhandled rejection merely because a download is in flight.
+ */
+export type BusyCode = 'check-in-progress' | 'download-in-progress' | 'verify-in-progress';
 
 export type CheckResult =
   | { status: 'update-available'; manifest: UpdateManifest }
@@ -80,7 +93,16 @@ export type CheckResult =
     }
   | { status: 'blacklisted'; updateId: string }
   | { status: 'rolled-back-by-directive' }
+  | { status: 'busy'; code: BusyCode }
   | { status: 'error'; code: string; message: string };
+
+export type DownloadResult =
+  | { status: 'downloaded'; manifest: UpdateManifest }
+  | { status: 'busy'; code: BusyCode };
+
+export type ActivateResult =
+  | { status: 'staged'; manifest: UpdateManifest }
+  | { status: 'busy'; code: BusyCode };
 
 export interface StartResult {
   /** URL to pass to `BrowserWindow.loadURL()`. */
@@ -100,8 +122,15 @@ export interface UpdaterState {
 export interface ElectronOtaUpdater {
   start(): Promise<StartResult>;
   checkForRendererUpdate(): Promise<CheckResult>;
-  downloadRendererUpdate(): Promise<void>;
-  activateOnNextLaunch(): Promise<void>;
+  downloadRendererUpdate(): Promise<DownloadResult>;
+  /**
+   * Abort an in-flight downloadRendererUpdate(). The download settles with a
+   * rejected DownloadError (code 'aborted'), the session leaves `downloading`
+   * so a later check works, and the `.partial` is kept for resume.
+   * Returns true when a download was actually in flight.
+   */
+  cancelDownload(): boolean;
+  activateOnNextLaunch(): Promise<ActivateResult>;
   restartToApply(): void;
   getState(): UpdaterState;
   markHealthy(): Promise<{ promoted: boolean }>;
@@ -135,6 +164,10 @@ class Updater implements ElectronOtaUpdater {
     manifestUrl: string;
   } | null = null;
   private readyToStage: string | null = null;
+  /** Update ids with a download currently streaming — GC must not touch them. */
+  private readonly inflightDownloads = new Set<string>();
+  /** Abort handle for the in-flight downloadRendererUpdate(), if any. */
+  private downloadAbort: AbortController | null = null;
 
   private watchdogTimer: NodeJS.Timeout | null = null;
   private probationSettled = false;
@@ -160,6 +193,14 @@ class Updater implements ElectronOtaUpdater {
     await fs.mkdir(this.paths.updatesDir, { recursive: true });
     await fs.mkdir(this.paths.downloadsDir, { recursive: true });
     this.logger = createFileLogger(this.paths.logsDir, this.opts.logger);
+
+    if (this.opts.projectId === undefined) {
+      this.logger.warn(
+        'options.projectId is not set; cross-project update pinning is disabled — ' +
+          'a validly-signed manifest for another project sharing the same signing key ' +
+          'would be accepted. Setting projectId is strongly recommended.',
+      );
+    }
 
     this.lock = new MutationLock(path.join(this.paths.locksDir, 'updater.lock'));
     await this.lock.acquire();
@@ -189,6 +230,7 @@ class Updater implements ElectronOtaUpdater {
       project: this.opts.project,
       channel: this.opts.channel,
       deviceId: this.deviceId,
+      ingestToken: this.opts.ingestToken,
       fetchImpl: this.opts.fetchImpl,
       logger: this.logger,
       now: this.opts.now,
@@ -227,21 +269,30 @@ class Updater implements ElectronOtaUpdater {
     });
     state = plan.state;
 
-    // Repair: a slot pointing at an update whose files vanished (user wiped
-    // dirs, antivirus quarantine) must not brick the app.
-    if (
-      plan.boot.type === 'update' &&
-      !(await storedUpdateExists(this.paths, plan.boot.updateId))
-    ) {
-      this.logger.error('active update files missing; repairing to embedded', {
-        updateId: plan.boot.updateId,
-      });
-      if (state.pending?.updateId === plan.boot.updateId) state = discardPending(state);
-      if (state.current.type === 'update' && state.current.updateId === plan.boot.updateId) {
-        state = { ...state, current: { type: 'embedded' } };
+    // Repair: re-verify the bundle planBoot chose (DESIGN.md §9.1 "re-verify
+    // pending bundle"). Missing directories AND missing entrypoints (user
+    // wiped dirs, antivirus quarantine of one file, bit rot) must not brick
+    // the app — and must not blacklist the release: the corrupt update is
+    // moved out of its slot and deleted so the next check can re-stage it.
+    let boot = plan.boot;
+    let probation = plan.probation;
+    const repair = await repairBootTarget(this.paths, state, plan.boot, this.logger);
+    if (repair.corrupted.length > 0) {
+      state = repair.state;
+      boot = repair.boot;
+      probation = false; // whatever we fall back to has already been promoted
+      for (const bad of repair.corrupted) {
+        this.reporter?.report('verify_failure', bad.updateId, {
+          reason: 'boot-verification-failed',
+          slot: bad.slot,
+        });
+        if (bad.slot === 'pending') {
+          this.emit('pending-discarded', { updateId: bad.updateId, reason: 'verify-failed' });
+          this.reporter?.report('pending_discarded', bad.updateId, { reason: 'verify-failed' });
+        } else {
+          this.emit('rollback', { reason: 'verify-failed', updateId: bad.updateId });
+        }
       }
-      await this.persist(state);
-      return this.finishStart(electron, { type: 'embedded' }, false);
     }
 
     await this.persist(state);
@@ -259,7 +310,7 @@ class Updater implements ElectronOtaUpdater {
       });
     }
 
-    return this.finishStart(electron, plan.boot, plan.probation);
+    return this.finishStart(electron, boot, probation);
   }
 
   private async finishStart(
@@ -287,14 +338,14 @@ class Updater implements ElectronOtaUpdater {
     this.installIpcBridge(electron);
     if (probation) this.armProbationWatchdog(electron);
 
-    await collectGarbage(this.paths, this.mustSlots(), this.logger);
-
     this.started = {
       url: `${this.opts.protocolScheme}://${this.opts.protocolHost}/${entrypoint}`,
       mode: boot.type,
       updateId: boot.type === 'update' ? boot.updateId : null,
       probation,
     };
+    // GC runs AFTER this.started is set so the booted bundle is protected.
+    await collectGarbage(this.paths, this.mustSlots(), this.logger, this.protectedUpdateIds());
     this.logger.info('started', { ...this.started });
     return this.started;
   }
@@ -310,7 +361,14 @@ class Updater implements ElectronOtaUpdater {
 
   async checkForRendererUpdate(): Promise<CheckResult> {
     this.assertStarted();
-    this.dispatch({ type: 'CHECK_STARTED' });
+    try {
+      this.dispatch({ type: 'CHECK_STARTED' });
+    } catch (error) {
+      // A check/download/verify already in flight is not an error for a
+      // periodic caller — report busy instead of throwing.
+      if (error instanceof IllegalTransitionError) return this.busyResult();
+      throw error;
+    }
     this.emit('checking');
 
     let verified:
@@ -321,11 +379,17 @@ class Updater implements ElectronOtaUpdater {
       const fetched = await this.source.fetchCheckResponse({ query: this.checkQuery() });
       manifestUrl = fetched.manifestUrl;
       rawManifest = (fetched.raw as { manifest?: unknown } | null)?.manifest ?? null;
-      verified = verifyCheckResponse(fetched.raw, this.opts.publicKeys);
+      verified = verifyCheckResponse(fetched.raw, this.opts.publicKeys, this.checkExpectations());
     } catch (error) {
       return this.checkFailed('network-error', String(error));
     }
     if (!verified.ok) {
+      // Signature and policy rejections alike ('bad-signature',
+      // 'channel-mismatch', 'stale-sequence', ...) surface with their reason.
+      this.reporter?.report('verify_failure', undefined, {
+        reason: verified.reason,
+        ...(verified.message !== undefined && { message: verified.message }),
+      });
       return this.checkFailed(verified.reason, verified.message ?? 'check response rejected');
     }
 
@@ -335,7 +399,10 @@ class Updater implements ElectronOtaUpdater {
     }
     if (response.type === 'rollBackToEmbedded') {
       this.logger.warn('server directive: roll back to embedded', { reason: response.reason });
-      await this.applyRollbackToEmbedded(response.reason ?? 'server-directive');
+      await this.applyRollbackToEmbedded(
+        response.reason ?? 'server-directive',
+        response.parameters.issuedAt,
+      );
       this.dispatch({ type: 'CHECK_COMPLETED_NO_UPDATE' });
       return { status: 'rolled-back-by-directive' };
     }
@@ -398,9 +465,17 @@ class Updater implements ElectronOtaUpdater {
 
   // ---------------------------------------------------------------- download
 
-  async downloadRendererUpdate(): Promise<void> {
+  async downloadRendererUpdate(): Promise<DownloadResult> {
     this.assertStarted();
     const candidate = this.candidate;
+    if (
+      this.session.status === 'checking' ||
+      this.session.status === 'downloading' ||
+      this.session.status === 'verifying'
+    ) {
+      // In flight (or downloaded and awaiting activation) — busy, not a throw.
+      return this.busyResult();
+    }
     if (this.session.status !== 'update-available' || !candidate) {
       throw new Error(
         'downloadRendererUpdate: no update available (call checkForRendererUpdate first)',
@@ -411,76 +486,108 @@ class Updater implements ElectronOtaUpdater {
 
     this.dispatch({ type: 'DOWNLOAD_STARTED' });
     this.reporter?.report('download_start', manifest.updateId);
+    // Protect the streaming .zip.partial (and later the extracted dir, via
+    // readyToStage) from GC triggered by concurrent slot mutations.
+    this.inflightDownloads.add(manifest.updateId);
+    const abort = new AbortController();
+    this.downloadAbort = abort;
     try {
-      const bundleUrl = new URL(manifest.bundle.url, candidate.manifestUrl).toString();
-      await downloadBundle({
-        url: bundleUrl,
-        expectedSha256: manifest.bundle.sha256,
-        expectedSize: manifest.bundle.size,
-        destFile: dest,
-        logger: this.logger,
-        ...(this.opts.fetchImpl !== undefined && { fetchImpl: this.opts.fetchImpl }),
-        onProgress: (bytesDownloaded, totalBytes) => {
-          this.dispatch({ type: 'DOWNLOAD_PROGRESS', bytesDownloaded });
-          this.emit('downloading', { bytesDownloaded, totalBytes });
-        },
-      });
-    } catch (error) {
-      const code = error instanceof DownloadError ? error.code : 'download-error';
-      this.dispatch({ type: 'DOWNLOAD_FAILED', error: { code, message: String(error) } });
-      this.emit('failed', { code, message: String(error) });
-      throw error;
-    }
-
-    // sha256 verified during streaming (order step 1). Now: signature (2),
-    // compatibility re-check (3), extract (4). Slot write happens in
-    // activateOnNextLaunch() (5).
-    this.dispatch({ type: 'DOWNLOAD_COMPLETED' });
-    this.emit('verifying', { updateId: manifest.updateId });
-    try {
-      const signatureVerdict = verifyManifestSignature(
-        candidate.rawManifest,
-        candidate.signature,
-        this.opts.publicKeys,
-      );
-      if (!signatureVerdict.ok) {
-        throw new Error(`manifest signature rejected at stage time: ${signatureVerdict.reason}`);
-      }
-      const compat = isCompatible(manifest, this.compatTarget());
-      if (!compat.compatible) {
-        throw new Error(`compatibility re-check failed: ${compat.message}`);
+      try {
+        const bundleUrl = new URL(manifest.bundle.url, candidate.manifestUrl).toString();
+        await downloadBundle({
+          url: bundleUrl,
+          expectedSha256: manifest.bundle.sha256,
+          expectedSize: manifest.bundle.size,
+          destFile: dest,
+          logger: this.logger,
+          signal: abort.signal,
+          stallTimeoutMs: this.opts.downloadStallTimeoutMs,
+          ...(this.opts.maxDecompressedBytes !== undefined && {
+            maxDecompressedBytes: this.opts.maxDecompressedBytes,
+          }),
+          ...(this.opts.fetchImpl !== undefined && { fetchImpl: this.opts.fetchImpl }),
+          onProgress: (bytesDownloaded, totalBytes) => {
+            this.dispatch({ type: 'DOWNLOAD_PROGRESS', bytesDownloaded });
+            this.emit('downloading', { bytesDownloaded, totalBytes });
+          },
+        });
+      } catch (error) {
+        const code = error instanceof DownloadError ? error.code : 'download-error';
+        this.dispatch({ type: 'DOWNLOAD_FAILED', error: { code, message: String(error) } });
+        this.emit('failed', { code, message: String(error) });
+        throw error;
       }
 
-      const dir = updateDir(this.paths, manifest.updateId);
-      const finalBundleDir = bundleDir(this.paths, manifest.updateId);
-      const tmpBundleDir = path.join(dir, 'bundle.partial');
-      await fs.rm(dir, { recursive: true, force: true });
-      await extractZipSafely(dest, tmpBundleDir);
-      await fs.rename(tmpBundleDir, finalBundleDir);
-      await writeFileAtomic(
-        updateManifestFile(this.paths, manifest.updateId),
-        `${JSON.stringify({ manifest: candidate.rawManifest, signature: candidate.signature }, null, 2)}\n`,
-      );
-      await fs.rm(dest, { force: true });
-    } catch (error) {
-      await fs
-        .rm(updateDir(this.paths, manifest.updateId), { recursive: true, force: true })
-        .catch(() => undefined);
-      const code = 'verify-failed';
-      this.dispatch({ type: 'VERIFY_FAILED', error: { code, message: String(error) } });
-      this.emit('failed', { code, message: String(error) });
-      this.reporter?.report('verify_failure', manifest.updateId, { message: String(error) });
-      throw error;
-    }
+      // sha256 verified during streaming (order step 1). Now: signature (2),
+      // compatibility re-check (3), extract (4). Slot write happens in
+      // activateOnNextLaunch() (5).
+      this.dispatch({ type: 'DOWNLOAD_COMPLETED' });
+      this.emit('verifying', { updateId: manifest.updateId });
+      try {
+        const signatureVerdict = verifyManifestSignature(
+          candidate.rawManifest,
+          candidate.signature,
+          this.opts.publicKeys,
+        );
+        if (!signatureVerdict.ok) {
+          throw new Error(`manifest signature rejected at stage time: ${signatureVerdict.reason}`);
+        }
+        const compat = isCompatible(manifest, this.compatTarget());
+        if (!compat.compatible) {
+          throw new Error(`compatibility re-check failed: ${compat.message}`);
+        }
 
-    this.readyToStage = manifest.updateId;
+        const dir = updateDir(this.paths, manifest.updateId);
+        const finalBundleDir = bundleDir(this.paths, manifest.updateId);
+        const tmpBundleDir = path.join(dir, 'bundle.partial');
+        await fs.rm(dir, { recursive: true, force: true });
+        await extractZipSafely(dest, tmpBundleDir, {
+          ...(this.opts.maxDecompressedBytes !== undefined && {
+            maxDecompressedBytes: this.opts.maxDecompressedBytes,
+          }),
+        });
+        // Retried: a transient antivirus lock on the freshly extracted tree
+        // must not discard a fully-downloaded, verified update.
+        await withRetries(() => fs.rename(tmpBundleDir, finalBundleDir), {
+          isTransient: isTransientRenameError,
+        });
+        await writeFileAtomic(
+          updateManifestFile(this.paths, manifest.updateId),
+          `${JSON.stringify({ manifest: candidate.rawManifest, signature: candidate.signature }, null, 2)}\n`,
+        );
+        await fs.rm(dest, { force: true });
+      } catch (error) {
+        await fs
+          .rm(updateDir(this.paths, manifest.updateId), { recursive: true, force: true })
+          .catch(() => undefined);
+        const code = 'verify-failed';
+        this.dispatch({ type: 'VERIFY_FAILED', error: { code, message: String(error) } });
+        this.emit('failed', { code, message: String(error) });
+        this.reporter?.report('verify_failure', manifest.updateId, { message: String(error) });
+        throw error;
+      }
+
+      // Set before the in-flight guard drops so GC protection is gapless.
+      this.readyToStage = manifest.updateId;
+    } finally {
+      this.inflightDownloads.delete(manifest.updateId);
+      if (this.downloadAbort === abort) this.downloadAbort = null;
+    }
     this.reporter?.report('download_complete', manifest.updateId);
     this.logger.info('update downloaded and verified', { updateId: manifest.updateId });
+    return { status: 'downloaded', manifest };
+  }
+
+  cancelDownload(): boolean {
+    if (this.downloadAbort === null) return false;
+    this.logger.info('cancelDownload: aborting in-flight download');
+    this.downloadAbort.abort();
+    return true;
   }
 
   // ---------------------------------------------------------------- activate
 
-  async activateOnNextLaunch(): Promise<void> {
+  async activateOnNextLaunch(): Promise<ActivateResult> {
     this.assertStarted();
     const candidate = this.candidate;
     if (!candidate || this.readyToStage !== candidate.manifest.updateId) {
@@ -489,18 +596,27 @@ class Updater implements ElectronOtaUpdater {
       );
     }
     const { manifest } = candidate;
+    if (this.session.status !== 'verifying') {
+      // Repeat call after a successful stage is a harmless no-op; anything
+      // else mid-flight reports busy instead of an illegal-transition throw.
+      if (this.session.status === 'staged') return { status: 'staged', manifest };
+      return this.busyResult();
+    }
 
-    const state = stage(this.mustSlots(), {
+    let state = stage(this.mustSlots(), {
       updateId: manifest.updateId,
       rendererVersion: manifest.rendererVersion,
       verifiedAt: this.opts.now().toISOString(),
     });
+    // Anti-replay watermark: persisted atomically with the stage transition.
+    state = recordAcceptedSequence(state, manifest.sequence);
     await this.persist(state);
     this.dispatch({ type: 'STAGED' });
     this.emit('staged', manifest);
     this.reporter?.report('staged', manifest.updateId);
     this.notifyRenderersStaged(manifest);
     this.logger.info('update staged for next launch', { updateId: manifest.updateId });
+    return { status: 'staged', manifest };
   }
 
   restartToApply(): void {
@@ -514,6 +630,17 @@ class Updater implements ElectronOtaUpdater {
   async markHealthy(): Promise<{ promoted: boolean }> {
     const slots = this.mustSlots();
     if (!this.started?.probation || this.probationSettled || !slots.pending) {
+      return { promoted: false };
+    }
+    // Promote ONLY the update that actually booted this session. If a
+    // background check restaged pending to some other update B while booted
+    // update A was under probation, promoting here would mark B healthy
+    // without B ever having run — and B would then boot without probation.
+    if (slots.pending.updateId !== this.started.updateId) {
+      this.logger.warn('markHealthy: pending update is not the booted update; not promoting', {
+        booted: this.started.updateId,
+        pending: slots.pending.updateId,
+      });
       return { promoted: false };
     }
     this.probationSettled = true;
@@ -530,7 +657,7 @@ class Updater implements ElectronOtaUpdater {
     this.reporter?.report('promoted', current.updateId);
     this.reporter?.report('health_ok', current.updateId);
     this.logger.info('update promoted after health check', { updateId: current.updateId });
-    await collectGarbage(this.paths, promotedState, this.logger);
+    await collectGarbage(this.paths, promotedState, this.logger, this.protectedUpdateIds());
     return { promoted: true };
   }
 
@@ -541,12 +668,30 @@ class Updater implements ElectronOtaUpdater {
     }, this.opts.healthCheckTimeoutMs);
     this.watchdogTimer.unref?.();
 
+    // Health/crash signals only count when they come from the update bundle
+    // itself. DevTools, splash screens, PDF viewers, about:blank popups etc.
+    // must neither promote (did-finish-load) nor fail (render-process-gone)
+    // the probation.
+    const isBundleContents = (webContents: ElectronNamespace.WebContents): boolean => {
+      try {
+        return isBundleUrl(webContents.getURL(), this.opts.protocolScheme, this.opts.protocolHost);
+      } catch {
+        return false;
+      }
+    };
+
     electron.app.on('web-contents-created', (_event, webContents) => {
       webContents.on('render-process-gone', (_e, details) => {
+        if (!isBundleContents(webContents)) return;
         void this.failProbation(`render-process-gone:${details.reason}`);
       });
       if (this.opts.promoteOnDidFinishLoad) {
-        webContents.once('did-finish-load', () => void this.markHealthy());
+        // `on`, not `once`: the first load may be a non-bundle page (splash);
+        // markHealthy() is idempotent once probation settles.
+        webContents.on('did-finish-load', () => {
+          if (!isBundleContents(webContents)) return;
+          void this.markHealthy();
+        });
       }
     });
     // Windows created before start() resolved (uncommon) are not watched for
@@ -594,7 +739,7 @@ class Updater implements ElectronOtaUpdater {
       reason,
       ...(demoted.type === 'update' && { updateId: demoted.updateId }),
     });
-    await collectGarbage(this.paths, state, this.logger);
+    await collectGarbage(this.paths, state, this.logger, this.protectedUpdateIds());
     this.logger.info('rolled back to previous; restart to take effect', { reason });
   }
 
@@ -610,21 +755,24 @@ class Updater implements ElectronOtaUpdater {
     const state = discardPending(this.mustSlots());
     await this.persist(state);
     this.emit('pending-discarded', { updateId: pending.updateId, reason });
-    await collectGarbage(this.paths, state, this.logger);
+    await collectGarbage(this.paths, state, this.logger, this.protectedUpdateIds());
   }
 
-  private async applyRollbackToEmbedded(reason: string): Promise<void> {
+  private async applyRollbackToEmbedded(reason: string, directiveIssuedAt?: string): Promise<void> {
     const before = this.mustSlots();
-    const state = slotRollbackToEmbedded(before, {
+    let state = slotRollbackToEmbedded(before, {
       reason,
       timestamp: this.opts.now().toISOString(),
     });
+    // When driven by a signed server directive, persist its issuedAt with the
+    // same write so the directive can never be replayed against this device.
+    if (directiveIssuedAt !== undefined) state = recordDirectiveApplied(state, directiveIssuedAt);
     await this.persist(state);
     this.emit('rollback', {
       reason,
       ...(before.current.type === 'update' && { updateId: before.current.updateId }),
     });
-    await collectGarbage(this.paths, state, this.logger);
+    await collectGarbage(this.paths, state, this.logger, this.protectedUpdateIds());
     this.logger.info('rolled back to embedded; restart to take effect', { reason });
   }
 
@@ -668,18 +816,24 @@ class Updater implements ElectronOtaUpdater {
         timeoutMs: this.opts.stalePendingCheckTimeoutMs,
         query: this.checkQuery(state),
       });
-      const verified = verifyCheckResponse(fetched.raw, this.opts.publicKeys);
+      const verified = verifyCheckResponse(
+        fetched.raw,
+        this.opts.publicKeys,
+        this.checkExpectations(state),
+      );
       if (verified.ok) {
         if (verified.response.type === 'update') activeIds = [verified.response.manifest.updateId];
         else if (verified.response.type === 'noUpdate') activeIds = [];
         else {
           // rollBackToEmbedded directive outranks any pending update.
+          const directive = verified.response;
           this.logger.warn('rollback directive received during stale-pending check');
           let next = discardPending(state);
           next = slotRollbackToEmbedded(next, {
             reason: 'server-directive',
             timestamp: this.opts.now().toISOString(),
           });
+          next = recordDirectiveApplied(next, directive.parameters.issuedAt);
           this.emit('rollback', { reason: 'server-directive' });
           return next;
         }
@@ -759,6 +913,39 @@ class Updater implements ElectronOtaUpdater {
     }
   }
 
+  /**
+   * What this device expects a check response to match. A validly-signed
+   * payload for another channel/project, an older sequence than one already
+   * accepted, or an expired/replayed directive is rejected by core policy.
+   */
+  private checkExpectations(state?: SlotState): CheckResponseExpectations {
+    const slots = state ?? this.slots;
+    return {
+      channel: this.opts.channel,
+      ...(this.opts.projectId !== undefined && { projectId: this.opts.projectId }),
+      ...(slots?.lastAcceptedSequence !== undefined && {
+        lastAcceptedSequence: slots.lastAcceptedSequence,
+      }),
+      ...(slots?.lastDirectiveIssuedAt !== undefined && {
+        lastDirectiveIssuedAt: slots.lastDirectiveIssuedAt,
+      }),
+      now: this.opts.now().toISOString(),
+    };
+  }
+
+  /**
+   * Update ids GC must preserve even when no slot references them: the bundle
+   * booted this session (still served by the protocol handler after a
+   * rollback/discard demotes it) and downloads in flight or verified but not
+   * yet staged.
+   */
+  private protectedUpdateIds(): Set<string> {
+    const ids = new Set<string>(this.inflightDownloads);
+    if (this.started?.updateId) ids.add(this.started.updateId);
+    if (this.readyToStage) ids.add(this.readyToStage);
+    return ids;
+  }
+
   /** Device enrichment sent with manifest checks (harmless on static hosts). */
   private checkQuery(state?: SlotState): Record<string, string> {
     const slots = state ?? this.slots;
@@ -788,6 +975,16 @@ class Updater implements ElectronOtaUpdater {
       platform: process.platform,
       arch: process.arch,
     };
+  }
+
+  private busyResult(): { status: 'busy'; code: BusyCode } {
+    const code: BusyCode =
+      this.session.status === 'downloading'
+        ? 'download-in-progress'
+        : this.session.status === 'verifying'
+          ? 'verify-in-progress'
+          : 'check-in-progress';
+    return { status: 'busy', code };
   }
 
   private checkFailed(code: string, message: string): CheckResult {
@@ -827,6 +1024,25 @@ class Updater implements ElectronOtaUpdater {
   private assertStarted(): void {
     if (!this.started) throw new Error('updater not started — call start() first');
   }
+}
+
+/**
+ * True when `url` is served by the updater's bundle protocol
+ * (`<scheme>://<host>` plus any path/query/fragment). Probation health and
+ * crash signals are only honoured for webContents whose URL passes this —
+ * DevTools, splash windows, PDF viewers etc. must not settle probation.
+ */
+export function isBundleUrl(
+  url: string | null | undefined,
+  scheme: string,
+  host: string,
+): boolean {
+  if (!url) return false;
+  const prefix = `${scheme}://${host}`.toLowerCase();
+  const candidate = url.toLowerCase();
+  if (!candidate.startsWith(prefix)) return false;
+  const next = candidate.charAt(prefix.length);
+  return next === '' || next === '/' || next === '?' || next === '#';
 }
 
 /**

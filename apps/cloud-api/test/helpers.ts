@@ -16,33 +16,50 @@ import {
 } from '@electron-ota/core';
 
 import { buildApp } from '../src/app';
-import { FsBlobStore } from '../src/blob';
+import { FsBlobStore, type BlobStore } from '../src/blob';
 import type { Db } from '../src/db/client';
 import { migrate } from '../src/db/migrate';
 import * as schema from '../src/db/schema';
 
 export const ADMIN_TOKEN = 'test-admin-token';
-export const PUBLIC_URL = 'http://api.test';
+// https: manifests embed bundle URLs and the schema rejects plain http to
+// non-loopback hosts.
+export const PUBLIC_URL = 'https://api.test';
 
 const cleanups: (() => Promise<void>)[] = [];
+
+// Monotonic manifest sequence: strictly increasing across the whole test
+// process, so consecutive publishes always supersede each other.
+let sequenceCounter = Date.now();
+export function nextSequence(): number {
+  return ++sequenceCounter;
+}
 
 export interface TestContext {
   app: FastifyInstance;
   db: Db;
   keys: SigningKeyPair;
   admin: { authorization: string };
+  /** Plaintext ingest tokens captured at project creation, by slug. */
+  ingestTokens: Record<string, string>;
 }
 
-export async function testApp(): Promise<TestContext> {
+export interface TestAppOptions {
+  blobs?: BlobStore;
+  eventsRateLimit?: { capacity: number; refillPerMinute: number };
+}
+
+export async function testApp(options: TestAppOptions = {}): Promise<TestContext> {
   const pglite = new PGlite(); // in-memory Postgres
   const db = drizzle(pglite, { schema }) as unknown as Db;
   await migrate(db);
   const blobDir = await mkdtemp(path.join(os.tmpdir(), 'ota-blobs-'));
   const app = buildApp({
     db,
-    blobs: new FsBlobStore(blobDir),
+    blobs: options.blobs ?? new FsBlobStore(blobDir),
     auth: { adminToken: ADMIN_TOKEN },
     publicUrl: PUBLIC_URL,
+    ...(options.eventsRateLimit !== undefined && { eventsRateLimit: options.eventsRateLimit }),
   });
   cleanups.push(async () => {
     await app.close();
@@ -54,6 +71,7 @@ export async function testApp(): Promise<TestContext> {
     db,
     keys: generateSigningKeyPair(),
     admin: { authorization: `Bearer ${ADMIN_TOKEN}` },
+    ingestTokens: {},
   };
 }
 
@@ -61,7 +79,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-/** Creates project + registers the signing key. */
+/** Creates project + registers the signing key; captures the ingest token. */
 export async function seedProject(t: TestContext, slug = 'acme'): Promise<void> {
   const created = await t.app.inject({
     method: 'POST',
@@ -70,6 +88,8 @@ export async function seedProject(t: TestContext, slug = 'acme'): Promise<void> 
     payload: { slug, name: 'Acme Desktop' },
   });
   if (created.statusCode !== 201) throw new Error(`seed project failed: ${created.body}`);
+  const { ingestToken } = created.json() as { ingestToken: string };
+  t.ingestTokens[slug] = ingestToken;
   const key = await t.app.inject({
     method: 'POST',
     url: `/api/v1/projects/${slug}/keys`,
@@ -77,6 +97,13 @@ export async function seedProject(t: TestContext, slug = 'acme'): Promise<void> 
     payload: { keyId: t.keys.keyId, publicKey: t.keys.publicKey },
   });
   if (key.statusCode !== 201) throw new Error(`seed key failed: ${key.body}`);
+}
+
+/** Headers for POST /api/v1/events on behalf of a seeded project. */
+export function ingestHeaders(t: TestContext, slug = 'acme'): Record<string, string> {
+  const token = t.ingestTokens[slug];
+  if (!token) throw new Error(`no ingest token captured for "${slug}" — seedProject first`);
+  return { 'x-ota-ingest-token': token };
 }
 
 export interface PublishedUpdate {
@@ -95,6 +122,7 @@ export async function publishUpdate(
     channel?: string;
     content?: string;
     appVersionRange?: string;
+    sequence?: number;
   },
 ): Promise<PublishedUpdate> {
   const slug = options.slug ?? 'acme';
@@ -121,6 +149,8 @@ export async function publishUpdate(
   const manifest: UpdateManifest = {
     protocolVersion: 1,
     updateId: options.updateId,
+    projectId: slug,
+    sequence: options.sequence ?? nextSequence(),
     rendererVersion: `1.0.0-${options.updateId}`,
     runtimeCompatibility: {
       runtimeVersions: (options.runtimeVersions ?? ['runtime-7']) as [string, ...string[]],

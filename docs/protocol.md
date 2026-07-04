@@ -35,6 +35,8 @@ The key words MUST, MUST NOT, SHOULD, and MAY are to be interpreted as in RFC 21
 {
   "protocolVersion": 1,
   "updateId": "update_123",
+  "projectId": "acme-desktop",
+  "sequence": 1751623200000,
   "rendererVersion": "3.4.2-ui.9",
   "runtimeCompatibility": {
     "runtimeVersions": ["runtime-7"],
@@ -59,13 +61,16 @@ Field rules:
 | Field                                  | Rules                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `protocolVersion`                      | integer; this spec defines `1`                                                                                                                   |
-| `updateId`                             | `[A-Za-z0-9][A-Za-z0-9._-]*`, ≤128 chars. Doubles as an on-disk directory name; anything else MUST be rejected                                   |
+| `updateId`                             | `[A-Za-z0-9][A-Za-z0-9._-]*`, ≤128 chars. Doubles as an on-disk directory name; anything else MUST be rejected. Windows reserved device names (`CON`, `NUL`, `COM1`…, with or without extension) and names ending in `.` MUST also be rejected — the same rules apply to `channel` and each `runtimeVersions` entry, and bundle paths additionally reject `:` (drive letters, NTFS alternate data streams) |
+| `projectId`                            | ≤64 chars; names the application. One signing key often signs several projects — clients MUST reject manifests whose `projectId` is not their own |
+| `sequence`                             | non-negative integer, publisher-assigned, monotonically increasing per channel. Clients MUST remember the highest accepted `sequence` and reject anything lower — this is the downgrade/replay guard. Equal is allowed (same deployment re-offered). Rollbacks re-sign the target manifest with a fresh, higher sequence |
 | `rendererVersion`                      | informational display string                                                                                                                     |
 | `runtimeCompatibility.runtimeVersions` | non-empty array; device runtime MUST be a member (exact match)                                                                                   |
 | `runtimeCompatibility.appVersionRange` | optional semver range over the installed app version; evaluated with prerelease versions included; unparseable range or version MUST fail closed |
 | `channel`                              | same charset as `updateId`                                                                                                                       |
 | `platforms`, `arches`                  | optional allow-lists; omitted means universal                                                                                                    |
 | `entrypoint`                           | relative path inside the bundle; MUST NOT contain `..`, `\\`, empty or absolute segments                                                         |
+| `bundle.url`                           | MUST be `https:`; plain `http:` is allowed only for loopback hosts (local development). `file:`, `data:` and everything else MUST be rejected    |
 | `bundle.sha256`                        | 64 lowercase hex chars; hash of the exact zip bytes                                                                                              |
 | `createdAt`                            | ISO 8601; informational only — clients MUST NOT make security decisions from client-local time                                                   |
 | `metadata`                             | free-form; covered by the signature but never interpreted                                                                                        |
@@ -134,8 +139,13 @@ Exactly one of:
 // C. Directive: abandon OTA state and return to the embedded bundle
 {
   "type": "rollBackToEmbedded",
+  "projectId": "acme-desktop",
+  "channel": "production",
   "reason": "bad-deploy",
-  "parameters": { "issuedAt": "2026-07-04T10:00:00.000Z" },
+  "parameters": {
+    "issuedAt": "2026-07-04T10:00:00.000Z",
+    "expiresAt": "2026-07-06T10:00:00.000Z",
+  },
   "signature": { … §3, over the response minus `signature` … }
 }
 ```
@@ -144,6 +154,13 @@ Exactly one of:
   pairs can be stored and relayed independently.
 - Directives MUST be signed (a hijacked CDN must not be able to mass-rollback
   a fleet). `noUpdate` carries no signature: it grants nothing.
+- Directives are **scoped and perishable**. Clients MUST reject a directive
+  whose `projectId` or `channel` is not their own, or whose `expiresAt` has
+  passed. Clients MUST persist the `issuedAt` of the last directive they
+  applied and reject any directive with `issuedAt` at or before it — an
+  applied directive can never be replayed, and that check needs no
+  trustworthy local clock. Issuers SHOULD keep expiry windows short (hours to
+  days) and re-issue if an incident outlasts the window.
 - Clients MUST treat an unknown `type` as `noUpdate` (forward compatibility).
 
 ## 6. Client obligations
@@ -167,6 +184,11 @@ A conforming client MUST:
    discard it (without blacklisting). When offline, the pending update MAY be
    activated iff it was active at the last successful check.
 6. Never allow OTA content to modify main-process or preload code.
+7. Pin scope and freshness: reject validly-signed manifests whose `channel`
+   or `projectId` differ from the client's own configuration, and manifests
+   whose `sequence` is lower than the highest the device has accepted
+   (persisted alongside slot state). A stale cache or hijacked host replaying
+   an old signed manifest MUST NOT be able to downgrade or freeze a device.
 
 ## 7. Static-mode URL layout
 
@@ -214,8 +236,15 @@ percentage only increases, and no device is first in line for every rollout.
 
 Types: `check`, `download_start`, `download_complete`, `staged`, `promoted`,
 `health_ok`, `boot_failure`, `rolled_back`, `verify_failure`,
-`pending_discarded`. Fire-and-forget; a client MUST NOT block updates on
+`pending_discarded`, plus the binary (full-app) funnel:
+`binary_update_available`, `binary_download_start`, `binary_downloaded`,
+`binary_install_started`. Fire-and-forget; a client MUST NOT block updates on
 event delivery.
+
+Servers SHOULD require a per-project ingest token (sent as the
+`x-ota-ingest-token` header) so third parties cannot forge fleet health
+signals, and SHOULD rate-limit the endpoint. The token authenticates writers
+of *telemetry only* — it grants nothing on the update path.
 
 ## 10. Versioning rules
 

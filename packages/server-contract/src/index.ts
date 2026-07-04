@@ -7,6 +7,7 @@ import {
   archSchema,
   channelSchema,
   platformSchema,
+  rollBackToEmbeddedResponseSchema,
   sha256HexSchema,
   signatureEnvelopeSchema,
   updateIdSchema,
@@ -16,8 +17,14 @@ import {
 export {
   checkResponseSchema,
   updateManifestSchema,
+  rollBackToEmbeddedResponseSchema,
   signatureEnvelopeSchema,
 } from '@electron-ota/core';
+
+/** Base64-encoded SHA-512 digest, the format electron-updater feeds expect. */
+export const sha512Base64Schema = z
+  .string()
+  .regex(/^[A-Za-z0-9+/]{86}==$/, { message: 'must be a base64-encoded SHA-512 digest' });
 
 export const projectSlugSchema = z
   .string()
@@ -45,6 +52,11 @@ export const deviceEventTypeSchema = z.enum([
   'rolled_back',
   'verify_failure',
   'pending_discarded',
+  // Binary (full-app) update funnel, reported by the SDK's binary adapter.
+  'binary_update_available',
+  'binary_download_start',
+  'binary_downloaded',
+  'binary_install_started',
 ]);
 
 export const deviceEventSchema = z.object({
@@ -79,8 +91,19 @@ export const createUpdateRequestSchema = z.object({
 });
 
 export const createUpdateResponseSchema = z.object({
-  uploadUrl: z.string(),
+  uploadUrl: z.string().url(),
   uploadMethod: z.literal('PUT'),
+  /**
+   * Extra headers the client must send on the upload PUT (presigned object
+   * stores often require e.g. Content-Type to match what was signed).
+   */
+  uploadHeaders: z.record(z.string()).optional(),
+  /**
+   * True when `uploadUrl` bypasses the API (presigned object-store URL). The
+   * client must then call POST .../updates/:updateId/bundle/complete so the
+   * server can verify the stored object's hash before the update is usable.
+   */
+  requiresCompletion: z.boolean().optional(),
   /** Absolute URL the signed manifest's bundle.url must use. */
   bundleUrl: z.string().url(),
 });
@@ -107,14 +130,7 @@ export const rollbackRequestSchema = z.object({
   /** Roll back to a specific update; omitted = previous update in history. */
   toUpdateId: updateIdSchema.optional(),
   /** Signed rollBackToEmbedded directive (server cannot sign — it has no private key). */
-  directive: z
-    .object({
-      type: z.literal('rollBackToEmbedded'),
-      reason: z.string().max(1024).optional(),
-      parameters: z.object({ issuedAt: z.string().datetime({ offset: true }) }),
-      signature: signatureEnvelopeSchema,
-    })
-    .optional(),
+  directive: rollBackToEmbeddedResponseSchema.optional(),
   reason: z.string().max(1024).optional(),
 });
 
@@ -124,9 +140,17 @@ export const binaryReleaseRequestSchema = z.object({
   platform: platformSchema,
   arch: archSchema,
   installerUrl: z.string().url(),
-  sha512: z.string().max(200).optional(),
+  sha512: sha512Base64Schema.optional(),
+  size: z.number().int().positive().optional(),
   channel: channelSchema.optional(),
   notes: z.string().max(4096).optional(),
+});
+
+/** A registered binary release, as returned by the management/read endpoints. */
+export const binaryReleaseSchema = binaryReleaseRequestSchema.extend({
+  id: z.number().int(),
+  channel: channelSchema,
+  createdAt: z.string(),
 });
 
 export const deploymentSchema = z.object({
@@ -149,6 +173,21 @@ export const updateStatsSchema = z.object({
   healthOk: z.number().int(),
   bootFailures: z.number().int(),
   rollbacks: z.number().int(),
+  verifyFailures: z.number().int(),
+});
+
+/**
+ * Time-windowed, per-device health for an update: distinct devices, not raw
+ * event counts, so one crash-looping machine cannot dominate the failure rate.
+ */
+export const updateHealthSchema = z.object({
+  updateId: updateIdSchema,
+  windowDays: z.number().int().positive(),
+  devicesPromoted: z.number().int(),
+  devicesFailed: z.number().int(),
+  devicesVerifyFailed: z.number().int(),
+  /** devicesFailed / (devicesPromoted + devicesFailed), null when no data. */
+  failureRate: z.number().min(0).max(1).nullable(),
 });
 
 export type DeviceCheckIn = z.infer<typeof deviceCheckInSchema>;
@@ -162,5 +201,7 @@ export type FinalizeUpdateRequest = z.infer<typeof finalizeUpdateRequestSchema>;
 export type DeployRequest = z.infer<typeof deployRequestSchema>;
 export type RollbackRequest = z.infer<typeof rollbackRequestSchema>;
 export type BinaryReleaseRequest = z.infer<typeof binaryReleaseRequestSchema>;
+export type BinaryRelease = z.infer<typeof binaryReleaseSchema>;
 export type Deployment = z.infer<typeof deploymentSchema>;
 export type UpdateStats = z.infer<typeof updateStatsSchema>;
+export type UpdateHealth = z.infer<typeof updateHealthSchema>;

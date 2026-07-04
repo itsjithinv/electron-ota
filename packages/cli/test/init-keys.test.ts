@@ -68,6 +68,34 @@ describe('keys', () => {
     ]);
     expect(config.keys.keyId).not.toBe(initial.keys.keyId);
   });
+
+  it('rotating twice accumulates retiredKeys in order', async () => {
+    const { ctx } = await tmpProject();
+    const initial = await runInit({}, ctx);
+    const first = await runKeysRotate(ctx);
+    await runKeysRotate(ctx);
+    const config = await loadConfig(ctx);
+    expect(config.retiredKeys.map((k) => k.keyId)).toEqual([initial.keys.keyId, first.keyId]);
+  });
+
+  it('generate re-ensures the keys dir is gitignored', async () => {
+    const { ctx, cwd } = await tmpProject();
+    await runInit({}, ctx);
+    await fs.rm(path.join(cwd, '.gitignore')); // someone deleted the entry since init
+    await runKeysGenerate(ctx);
+    const gitignore = await fs.readFile(path.join(cwd, '.gitignore'), 'utf8');
+    expect(gitignore).toContain('.electron-ota/keys/');
+  });
+
+  it('rotate re-ensures the keys dir is gitignored', async () => {
+    const { ctx, cwd } = await tmpProject();
+    await runInit({}, ctx);
+    await fs.writeFile(path.join(cwd, '.gitignore'), 'node_modules/\n'); // entry lost
+    await runKeysRotate(ctx);
+    const gitignore = await fs.readFile(path.join(cwd, '.gitignore'), 'utf8');
+    expect(gitignore).toContain('.electron-ota/keys/');
+    expect(gitignore).toContain('node_modules/'); // existing content preserved
+  });
 });
 
 describe('private key hygiene', () => {

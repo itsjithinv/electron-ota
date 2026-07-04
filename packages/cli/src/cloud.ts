@@ -70,13 +70,55 @@ export class CloudClient {
   get(urlPath: string): Promise<unknown> {
     return this.request('GET', urlPath);
   }
-  post(urlPath: string, body: unknown): Promise<unknown> {
+  post(urlPath: string, body?: unknown): Promise<unknown> {
     return this.request('POST', urlPath, body);
   }
   patch(urlPath: string, body: unknown): Promise<unknown> {
     return this.request('PATCH', urlPath, body);
   }
+  put(urlPath: string, body: unknown): Promise<unknown> {
+    return this.request('PUT', urlPath, body);
+  }
   putRaw(urlPath: string, data: Uint8Array): Promise<unknown> {
     return this.request('PUT', urlPath, undefined, data);
+  }
+
+  /**
+   * PUT bundle bytes to the upload target the server handed out. The URL may
+   * be the API itself or a presigned object-store URL: presigned URLs carry
+   * their own auth in the query string, and leaking our bearer token to a
+   * third-party host would be a credential exfiltration bug — so the bearer
+   * is attached only when the upload URL is on the API's own origin.
+   */
+  async uploadBundle(
+    uploadUrl: string,
+    data: Uint8Array,
+    uploadHeaders?: Record<string, string>,
+  ): Promise<void> {
+    const headers: Record<string, string> = { ...uploadHeaders };
+    const hasContentType = Object.keys(headers).some((h) => h.toLowerCase() === 'content-type');
+    if (!hasContentType) headers['content-type'] = 'application/zip';
+    if (this.isApiOrigin(uploadUrl)) headers['authorization'] = `Bearer ${this.token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(uploadUrl, { method: 'PUT', headers, body: data });
+    } catch (error) {
+      throw new CliError(`bundle upload failed: ${uploadUrl} unreachable: ${String(error)}`);
+    }
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new CliError(
+        `bundle upload to ${uploadUrl} failed: HTTP ${response.status}${text ? ` — ${text.slice(0, 200)}` : ''}`,
+      );
+    }
+  }
+
+  private isApiOrigin(url: string): boolean {
+    try {
+      return new URL(url).origin === new URL(this.apiUrl).origin;
+    } catch {
+      return false;
+    }
   }
 }
