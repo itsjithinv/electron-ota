@@ -14,14 +14,7 @@ import {
 
 import { deployments, projects } from '../src/db/schema';
 
-import {
-  deploy,
-  manifestUrl,
-  nextSequence,
-  publishUpdate,
-  seedProject,
-  testApp,
-} from './helpers';
+import { deploy, manifestUrl, nextSequence, publishUpdate, seedProject, testApp } from './helpers';
 
 describe('management plane: auth', () => {
   it('rejects missing/invalid tokens and enforces project scoping', async () => {
@@ -729,8 +722,7 @@ describe('management plane: envelope refresh (cloud rollback + sequence monotoni
     // Devices now receive update_1 with a sequence NEWER than update_2's,
     // so their lastAcceptedSequence watermark no longer blocks the rollback.
     const check = await t.app.inject({ url: manifestUrl() });
-    const served = (check.json() as { manifest?: { updateId: string; sequence: number } })
-      .manifest;
+    const served = (check.json() as { manifest?: { updateId: string; sequence: number } }).manifest;
     expect(served?.updateId).toBe('update_1');
     expect(served?.sequence).toBe(refreshed.sequence);
   });

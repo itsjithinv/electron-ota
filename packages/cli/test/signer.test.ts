@@ -1,4 +1,8 @@
-import { generateSigningKeyPair, verifyCheckResponse, type UpdateManifest } from '@electron-ota/core';
+import {
+  generateSigningKeyPair,
+  verifyCheckResponse,
+  type UpdateManifest,
+} from '@electron-ota/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CliConfig } from '../src/config';
@@ -92,10 +96,7 @@ describe('LocalKeySigner', () => {
     ]);
     expect(verdict.ok).toBe(true);
     // And NOT against the file's public key.
-    const wrong = verifyCheckResponse(
-      { type: 'update', manifest, signature },
-      trustedKeys(config),
-    );
+    const wrong = verifyCheckResponse({ type: 'update', manifest, signature }, trustedKeys(config));
     expect(wrong.ok).toBe(false);
   });
 
@@ -119,7 +120,10 @@ describe('createSigner (backend selection)', () => {
 
   it('selects the local backend when explicitly configured', async () => {
     const { ctx, config } = await initProject();
-    const withLocal: CliConfig = { ...config, keys: { ...config.keys, signer: { backend: 'local' } } };
+    const withLocal: CliConfig = {
+      ...config,
+      keys: { ...config.keys, signer: { backend: 'local' } },
+    };
     const signer = await createSigner(withLocal, ctx);
     expect(signer).toBeInstanceOf(LocalKeySigner);
   });
@@ -274,8 +278,8 @@ describe('createSigner + LocalKeySigner integration through the file path', () =
     const signer = await createSigner(cfg, { ...ctx, env: {} });
     const manifest = manifestFor(cfg);
     const signature = await signer.signManifest(manifest);
-    expect(
-      verifyCheckResponse({ type: 'update', manifest, signature }, trustedKeys(cfg)).ok,
-    ).toBe(true);
+    expect(verifyCheckResponse({ type: 'update', manifest, signature }, trustedKeys(cfg)).ok).toBe(
+      true,
+    );
   });
 });

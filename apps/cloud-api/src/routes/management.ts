@@ -229,7 +229,8 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
           .limit(1)
       )[0];
       if (!row) return reply.code(404).send({ error: 'create the update before uploading' });
-      if (row.status === 'ready') return reply.code(409).send({ error: 'update already finalized' });
+      if (row.status === 'ready')
+        return reply.code(409).send({ error: 'update already finalized' });
 
       const body = request.body;
       if (!(body instanceof Readable) && !Buffer.isBuffer(body)) {
@@ -268,9 +269,7 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
         });
       } catch (error) {
         if (error instanceof BundleSizeExceededError) {
-          return reply
-            .code(422)
-            .send({ error: 'uploaded bytes exceed the declared size' });
+          return reply.code(422).send({ error: 'uploaded bytes exceed the declared size' });
         }
         throw error;
       }
@@ -307,7 +306,8 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
           .limit(1)
       )[0];
       if (!row) return reply.code(404).send({ error: 'create the update before completing' });
-      if (row.status === 'ready') return reply.code(409).send({ error: 'update already finalized' });
+      if (row.status === 'ready')
+        return reply.code(409).send({ error: 'update already finalized' });
 
       const key = bundleBlobKey(scope.project.slug, updateId);
       const blob = await blobs.get(key);
@@ -322,9 +322,7 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
       for await (const chunk of blob.stream) hasher.update(chunk as Buffer);
       if (hasher.digest('hex') !== row.sha256) {
         await blobs.delete(key);
-        return reply
-          .code(400)
-          .send({ error: 'stored bundle does not match the declared sha256' });
+        return reply.code(400).send({ error: 'stored bundle does not match the declared sha256' });
       }
       await db
         .update(updates)
@@ -774,7 +772,10 @@ export function registerManagementRoutes(app: FastifyInstance, deps: ManagementR
     if (!scope) return;
     const query = request.query as { channel?: string };
     const where = query.channel
-      ? and(eq(binaryReleases.projectId, scope.project.id), eq(binaryReleases.channel, query.channel))
+      ? and(
+          eq(binaryReleases.projectId, scope.project.id),
+          eq(binaryReleases.channel, query.channel),
+        )
       : eq(binaryReleases.projectId, scope.project.id);
     const rows = await db
       .select()

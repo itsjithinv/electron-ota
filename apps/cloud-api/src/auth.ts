@@ -94,10 +94,15 @@ async function resolveSession(db: Db, token: string): Promise<AuthResult | null>
  * it was created from (admin → admin, project → that project). Returns the
  * plaintext token (shown once); only its sha256 is stored.
  */
-export async function createSession(db: Db, auth: AuthResult): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(
+  db: Db,
+  auth: AuthResult,
+): Promise<{ token: string; expiresAt: Date }> {
   const token = `${SESSION_PREFIX}${randomBytes(24).toString('base64url')}`;
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(sessions).values({ tokenHash: sha256Hex(token), subject: subjectFor(auth), expiresAt });
+  await db
+    .insert(sessions)
+    .values({ tokenHash: sha256Hex(token), subject: subjectFor(auth), expiresAt });
   return { token, expiresAt };
 }
 

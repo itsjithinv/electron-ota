@@ -115,9 +115,7 @@ export async function runCloudUpdate(
   // object's hash before the update becomes usable.
   await client.uploadBundle(created.data.uploadUrl, zip, created.data.uploadHeaders);
   if (created.data.requiresCompletion) {
-    await client.post(
-      `/api/v1/projects/${config.project}/updates/${updateId}/bundle/complete`,
-    );
+    await client.post(`/api/v1/projects/${config.project}/updates/${updateId}/bundle/complete`);
   }
 
   const manifest: UpdateManifest = updateManifestSchema.parse({

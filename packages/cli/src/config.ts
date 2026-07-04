@@ -1,7 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { archSchema, channelSchema, platformSchema, runtimeVersionSchema } from '@electron-ota/core';
+import {
+  archSchema,
+  channelSchema,
+  platformSchema,
+  runtimeVersionSchema,
+} from '@electron-ota/core';
 import { z } from 'zod';
 
 import { CliError, type CliContext } from './context';

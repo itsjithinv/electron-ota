@@ -19,7 +19,9 @@ async function freshDb(): Promise<Db> {
 }
 
 async function appliedVersions(db: Db): Promise<number[]> {
-  const result = await db.execute(sql.raw('SELECT version FROM schema_migrations ORDER BY version'));
+  const result = await db.execute(
+    sql.raw('SELECT version FROM schema_migrations ORDER BY version'),
+  );
   const rows = (result as unknown as { rows: { version: number }[] }).rows;
   return rows.map((r) => Number(r.version));
 }

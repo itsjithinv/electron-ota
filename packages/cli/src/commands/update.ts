@@ -238,6 +238,7 @@ export function normalizeRuntimes(runtime: string | string[]): [string, ...strin
     .map((r) => r.trim())
     .filter(Boolean);
   if (list.length === 0) throw new CliError('at least one runtime version is required');
-  for (const version of list) assertValidRuntimeVersion(version, '--runtime / config runtimeVersion');
+  for (const version of list)
+    assertValidRuntimeVersion(version, '--runtime / config runtimeVersion');
   return list as [string, ...string[]];
 }

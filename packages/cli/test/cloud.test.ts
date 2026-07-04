@@ -67,7 +67,10 @@ describe('CloudClient.uploadBundle', () => {
       'Bearer tok-123',
     );
 
-    await client.uploadBundle('https://bucket.s3.amazonaws.com/u1?X-Amz-Signature=abc', new Uint8Array([1]));
+    await client.uploadBundle(
+      'https://bucket.s3.amazonaws.com/u1?X-Amz-Signature=abc',
+      new Uint8Array([1]),
+    );
     expect((calls[1]?.init.headers as Record<string, string>)['authorization']).toBeUndefined();
   });
 
@@ -129,10 +132,7 @@ describe('runCloudUpdate upload contract', () => {
       config.cloud = { apiUrl: api.url };
       await saveConfig(ctx, config);
 
-      const { updateId } = await runCloudUpdate(
-        { channel: 'production', sequence: 777 },
-        ctx,
-      );
+      const { updateId } = await runCloudUpdate({ channel: 'production', sequence: 777 }, ctx);
 
       // Bundle bytes went to the presigned URL — with its headers, WITHOUT our bearer.
       expect(store.requests).toHaveLength(1);
@@ -156,7 +156,12 @@ describe('runCloudUpdate upload contract', () => {
       const finalize = api.requests.find((r) => r.url.endsWith('/finalize'));
       expect(finalize).toBeDefined();
       const payload = JSON.parse(finalize!.body.toString()) as {
-        manifest: { projectId: string; sequence: number; updateId: string; bundle: { url: string } };
+        manifest: {
+          projectId: string;
+          sequence: number;
+          updateId: string;
+          bundle: { url: string };
+        };
       };
       expect(payload.manifest.projectId).toBe('acme');
       expect(payload.manifest.sequence).toBe(777);

@@ -138,7 +138,10 @@ async function walkTree(root: string, dir = root): Promise<string[]> {
 async function md5Hex(file: string): Promise<string> {
   const hash = createHash('md5');
   await new Promise<void>((resolve, reject) => {
-    createReadStream(file).on('data', (c) => hash.update(c)).on('end', resolve).on('error', reject);
+    createReadStream(file)
+      .on('data', (c) => hash.update(c))
+      .on('end', resolve)
+      .on('error', reject);
   });
   return hash.digest('hex');
 }

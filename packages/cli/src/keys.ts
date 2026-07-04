@@ -105,13 +105,9 @@ export function warnIfFreshlyRotatedKey(
   ctx.log(
     `   This looks like the first publish signed with ${config.keys.keyId} since a key rotation.`,
   );
-  ctx.log(
-    '   Installs whose binaries do NOT yet embed the new public key will REJECT this update',
-  );
+  ctx.log('   Installs whose binaries do NOT yet embed the new public key will REJECT this update');
   ctx.log('   and stop updating until they take a binary update.');
-  ctx.log(
-    '   Confirm your fleet has adopted a binary embedding the new key before publishing.',
-  );
+  ctx.log('   Confirm your fleet has adopted a binary embedding the new key before publishing.');
   ctx.log('   Publishing anyway — this is a warning, not a gate.');
   ctx.log('');
 }

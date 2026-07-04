@@ -164,12 +164,14 @@ export class SecretsManagerSigner implements Signer {
       // their own project. The specifier is held in a variable so the
       // typechecker (and the bundler) do not require the package to be present.
       const moduleId = '@aws-sdk/client-secretsmanager';
-      this.clientPromise = (import(/* @vite-ignore */ moduleId) as Promise<{
-        SecretsManagerClient: new (config: {
-          region?: string;
-          endpoint?: string;
-        }) => SecretsManagerClientLike;
-      }>)
+      this.clientPromise = (
+        import(/* @vite-ignore */ moduleId) as Promise<{
+          SecretsManagerClient: new (config: {
+            region?: string;
+            endpoint?: string;
+          }) => SecretsManagerClientLike;
+        }>
+      )
         .catch(() => {
           throw new CliError(
             'the "secrets-manager" signing backend needs @aws-sdk/client-secretsmanager — ' +

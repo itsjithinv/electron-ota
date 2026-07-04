@@ -117,9 +117,9 @@ describe('extractZipSafely', () => {
         ]),
       );
       const dest = path.join(dir, 'out');
-      await expect(
-        extractZipSafely(zip, dest, { maxDecompressedBytes: 40 }),
-      ).rejects.toMatchObject({ code: 'too-large' });
+      await expect(extractZipSafely(zip, dest, { maxDecompressedBytes: 40 })).rejects.toMatchObject(
+        { code: 'too-large' },
+      );
       // Pre-scan runs before any entry is written: the output tree is empty.
       await expect(fs.access(path.join(dest, 'a.txt'))).rejects.toThrow();
       await expect(fs.access(path.join(dest, 'b.txt'))).rejects.toThrow();
@@ -138,9 +138,9 @@ describe('extractZipSafely', () => {
         ]),
       );
       const dest = path.join(dir, 'out');
-      await expect(
-        extractZipSafely(zip, dest, { maxDecompressedBytes: 1000 }),
-      ).rejects.toThrow(ExtractionError);
+      await expect(extractZipSafely(zip, dest, { maxDecompressedBytes: 1000 })).rejects.toThrow(
+        ExtractionError,
+      );
       // The lying entry never completes: even if a partial output file exists,
       // it is not the full 5000-byte payload (the caller additionally rms the
       // whole dest on failure, so nothing usable survives).
@@ -215,10 +215,7 @@ describe('extractZipSafely', () => {
     it('allows a file and a directory that share a name segment', async () => {
       const dir = await tmpdir();
       // `assets` (file) and `assets/x.js` are distinct paths — not a duplicate.
-      const zip = await writeZip(
-        dir,
-        await buildZip({ 'assets/x.js': 'a', 'other.txt': 'b' }),
-      );
+      const zip = await writeZip(dir, await buildZip({ 'assets/x.js': 'a', 'other.txt': 'b' }));
       const dest = path.join(dir, 'out');
       await extractZipSafely(zip, dest);
       expect(await fs.readFile(path.join(dest, 'assets', 'x.js'), 'utf8')).toBe('a');

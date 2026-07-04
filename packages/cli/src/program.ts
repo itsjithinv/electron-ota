@@ -229,9 +229,18 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .requiredOption('--platform <name>', 'darwin | win32 | linux')
     .requiredOption('--arch <name>', 'x64 | arm64 | ia32 | armv7l')
     .requiredOption('--url <url>', 'installer download URL')
-    .option('--sha512 <hash>', 'installer checksum (base64 SHA-512; computed when --installer is given)')
-    .option('--installer <path>', 'local installer file — its SHA-512 and size are computed and registered')
-    .option('--updater-feed', 'static mode: emit/update the electron-updater feed (requires --installer)')
+    .option(
+      '--sha512 <hash>',
+      'installer checksum (base64 SHA-512; computed when --installer is given)',
+    )
+    .option(
+      '--installer <path>',
+      'local installer file — its SHA-512 and size are computed and registered',
+    )
+    .option(
+      '--updater-feed',
+      'static mode: emit/update the electron-updater feed (requires --installer)',
+    )
     .option('--channel <name>', 'channel this binary serves (feed path default: production)')
     .option('--notes <text>', 'release notes')
     .option('--static-out <dir>', 'static tree output directory (default: config)')

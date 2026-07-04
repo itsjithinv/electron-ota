@@ -439,7 +439,7 @@ npm run serve:updates
 Change the renderer, then publish:
 
 ```sh
-sed -i '' 's/>v1</>v2</' renderer/index.html   # macOS; Linux: sed -i 's/.../' 
+sed -i '' 's/>v1</>v2</' renderer/index.html   # macOS; Linux: sed -i 's/.../'
 npx electron-ota update --channel production --renderer-version 1.0.0-ui.2
 ```
 
@@ -507,14 +507,14 @@ zero support ticket. Set `probationFailureAction: 'quit'` if you'd rather
 handle the relaunch yourself.
 
 The device is back on **v2**, and `state.json` now blacklists v3's updateId:
-the server will still offer v3 to other devices, but *this* device refuses it
+the server will still offer v3 to other devices, but _this_ device refuses it
 forever (`electron-ota status` / a future check will show `blacklisted`).
 Crash-loop → automatic rollback → blacklist is the core safety guarantee of
 this project, and it's the most heavily tested code path in the repo.
 
 ## 10. Roll the channel back for everyone
 
-An individual device recovers on its own (step 9). To stop *other* devices
+An individual device recovers on its own (step 9). To stop _other_ devices
 from ever receiving v3:
 
 ```sh
@@ -543,16 +543,16 @@ one concept that keeps this system safe.
 
 The short version — the decision every change forces:
 
-| You changed…                                                        | Ship                                                                |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| React/Vue/whatever components, CSS, assets, copy, logic using only the *existing* preload bridge | `electron-ota update` (an OTA, minutes)                            |
+| You changed…                                                                                                                                   | Ship                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| React/Vue/whatever components, CSS, assets, copy, logic using only the _existing_ preload bridge                                               | `electron-ota update` (an OTA, minutes)                                                                |
 | `main.js`, the preload bridge (any added/removed/changed function), IPC channels or their payload shapes, native modules, the Electron version | Bump `runtimeVersion` in `electron-ota.config.json`, rebuild the binary, `electron-ota release-binary` |
-| Not sure                                                              | Treat it as a shell change                                              |
+| Not sure                                                                                                                                       | Treat it as a shell change                                                                             |
 
 The reason this matters: a renderer OTA that calls a preload function which
 doesn't exist in older installed shells will crash for every device that
 hasn't updated the shell yet — and the signature will still be valid, because
-signing proves *who* published the bytes, not that they're compatible with
+signing proves _who_ published the bytes, not that they're compatible with
 what's installed. `runtimeVersion` is checked by exact string match, at check
 time and again right before staging, specifically to catch this. The CLI adds
 one guardrail: if your project's Electron version changed since the last
@@ -569,7 +569,7 @@ should require a minimum installed app version.
 **Channels.** `electron-ota init` doesn't create channels for you — a channel
 is just a name you pass to `--channel`. A common pattern is `development`,
 `preview`, `production`: point internal builds at `preview`, verify, then
-promote the *same signed artifact* to `production` rather than rebuilding it:
+promote the _same signed artifact_ to `production` rather than rebuilding it:
 
 ```sh
 npx electron-ota update --channel preview --renderer-version 1.1.0-ui.1

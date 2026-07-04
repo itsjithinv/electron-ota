@@ -281,9 +281,7 @@ describe('publish-time name validation (core schema reuse)', () => {
   it('rejects a Windows-reserved or path-unsafe channel with a clear message', async () => {
     const { ctx } = await initProject();
     await expect(runUpdate({ channel: 'NUL' }, ctx)).rejects.toThrow(/invalid channel "NUL"/);
-    await expect(runUpdate({ channel: 'prod/../../etc' }, ctx)).rejects.toThrow(
-      /invalid channel/,
-    );
+    await expect(runUpdate({ channel: 'prod/../../etc' }, ctx)).rejects.toThrow(/invalid channel/);
   });
 
   it('rejects a bad runtime version at publish time, naming the value', async () => {
@@ -291,12 +289,12 @@ describe('publish-time name validation (core schema reuse)', () => {
     await expect(runUpdate({ channel: 'production', runtime: 'COM1' }, ctx)).rejects.toThrow(
       /invalid runtime version "COM1"/,
     );
-    await expect(
-      runUpdate({ channel: 'production', runtime: 'runtime 7' }, ctx),
-    ).rejects.toThrow(/invalid runtime version "runtime 7"/);
-    await expect(
-      runUpdate({ channel: 'production', runtime: 'runtime-7.' }, ctx),
-    ).rejects.toThrow(/invalid runtime version "runtime-7\."/);
+    await expect(runUpdate({ channel: 'production', runtime: 'runtime 7' }, ctx)).rejects.toThrow(
+      /invalid runtime version "runtime 7"/,
+    );
+    await expect(runUpdate({ channel: 'production', runtime: 'runtime-7.' }, ctx)).rejects.toThrow(
+      /invalid runtime version "runtime-7\."/,
+    );
   });
 
   it('rejects a bad --runtime at init time before writing anything', async () => {

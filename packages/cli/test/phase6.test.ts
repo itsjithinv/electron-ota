@@ -225,7 +225,9 @@ describe('release-binary (static mode)', () => {
       ctx,
     );
     await expect(
-      fs.stat(path.join(cwd, 'updates-site', 'binaries', 'production', 'win32', 'x64', 'latest.yml')),
+      fs.stat(
+        path.join(cwd, 'updates-site', 'binaries', 'production', 'win32', 'x64', 'latest.yml'),
+      ),
     ).resolves.toBeTruthy();
   });
 

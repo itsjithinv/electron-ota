@@ -208,8 +208,8 @@ export function ProjectPage() {
             ⚠ Signature verification failures <span className="rate-bad">(last {windowDays}d)</span>
           </h2>
           <p className="error">
-            Devices rejected update signatures — a tampered bundle, a wrong key, or a broken
-            publish pipeline. Investigate before shipping anything else.
+            Devices rejected update signatures — a tampered bundle, a wrong key, or a broken publish
+            pipeline. Investigate before shipping anything else.
           </p>
           <table>
             <thead>
@@ -264,7 +264,9 @@ export function ProjectPage() {
                       <Link to={`/projects/${project}/updates/${row.updateId}`}>
                         <code>{row.updateId}</code>
                       </Link>
-                      {rate > BAD_RELEASE_THRESHOLD && <span className="badge rolled_back">bad</span>}
+                      {rate > BAD_RELEASE_THRESHOLD && (
+                        <span className="badge rolled_back">bad</span>
+                      )}
                     </td>
                     <td className={rate > BAD_RELEASE_THRESHOLD ? 'rate-bad' : ''}>
                       {(rate * 100).toFixed(0)}%
@@ -511,9 +513,10 @@ export function UpdateDetailPage() {
         <div className="panel" data-testid="verify-failure-alarm">
           <p className="error">
             ⚠ {verifyFailedDevices > 0 ? `${verifyFailedDevices} device(s)` : 'Devices'} rejected
-            this update's signature{verifyFailedDevices > 0 ? ` in the last ${windowDays} days` : ''}
-            {' '}({data?.stats?.verifyFailures ?? 0} verify failures all-time). A tampered bundle,
-            wrong key, or broken publish pipeline — investigate now.
+            this update's signature
+            {verifyFailedDevices > 0 ? ` in the last ${windowDays} days` : ''} (
+            {data?.stats?.verifyFailures ?? 0} verify failures all-time). A tampered bundle, wrong
+            key, or broken publish pipeline — investigate now.
           </p>
         </div>
       )}
