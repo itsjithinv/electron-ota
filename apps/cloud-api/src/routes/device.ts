@@ -148,10 +148,7 @@ export function registerDeviceRoutes(app: FastifyInstance, deps: DeviceRouteDeps
     } else {
       reply.code(200);
     }
-    return reply
-      .header('content-length', blob.size)
-      .type('application/zip')
-      .send(blob.stream);
+    return reply.header('content-length', blob.size).type('application/zip').send(blob.stream);
   });
 
   app.post('/api/v1/events', async (request, reply) => {

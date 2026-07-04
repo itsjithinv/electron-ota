@@ -379,10 +379,7 @@ describe('device plane: bundles and events', () => {
     // Simulate a pre-ingest-token project: null out the stored hash.
     const { projects } = await import('../src/db/schema');
     const { eq } = await import('drizzle-orm');
-    await t.db
-      .update(projects)
-      .set({ ingestTokenHash: null })
-      .where(eq(projects.slug, 'acme'));
+    await t.db.update(projects).set({ ingestTokenHash: null }).where(eq(projects.slug, 'acme'));
 
     const open = await t.app.inject({
       method: 'POST',

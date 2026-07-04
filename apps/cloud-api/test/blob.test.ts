@@ -103,8 +103,7 @@ describe('S3BlobStore (mocked S3Client)', () => {
       const key = input['Key'] as string;
       if (name === 'PutObjectCommand') {
         const body = input['Body'];
-        const data =
-          body instanceof Readable ? await drain(body) : Buffer.from(body as Uint8Array);
+        const data = body instanceof Readable ? await drain(body) : Buffer.from(body as Uint8Array);
         objects.set(key, data);
         return { ETag: '"mock"' };
       }

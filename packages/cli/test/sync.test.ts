@@ -117,9 +117,7 @@ describe('planSync (pure phase partitioning)', () => {
 describe('cache-control and content-type', () => {
   it('u/ artifacts are immutable, everything else must revalidate', () => {
     expect(cacheControlFor('u/update_1/bundle.zip')).toBe('public, max-age=31536000, immutable');
-    expect(cacheControlFor('u/update_1/manifest.json')).toBe(
-      'public, max-age=31536000, immutable',
-    );
+    expect(cacheControlFor('u/update_1/manifest.json')).toBe('public, max-age=31536000, immutable');
     expect(cacheControlFor('production/darwin/arm64/runtime-7/manifest.json')).toBe('no-cache');
     expect(cacheControlFor('binaries/production/darwin/arm64/latest-mac.yml')).toBe('no-cache');
     expect(cacheControlFor('index.json')).toBe('no-cache');
@@ -205,9 +203,9 @@ describe('runSync', () => {
     await expect(runSync({ s3Uri: 's3://bucket/updates' }, ctx, () => client)).rejects.toThrow(
       /phase 1.*No channel pointers were touched/s,
     );
-    expect(puts.every((p) => p.key.startsWith('updates/u/') || p.key.startsWith('updates/binaries/'))).toBe(
-      true,
-    );
+    expect(
+      puts.every((p) => p.key.startsWith('updates/u/') || p.key.startsWith('updates/binaries/')),
+    ).toBe(true);
     expect(puts.map((p) => p.key)).not.toContain('updates/index.json');
   });
 

@@ -94,8 +94,7 @@ export function stage(
   // simply replaces the not-yet-activated one. Restaging the SAME update,
   // however, must not reset its crash counter — otherwise a device that
   // re-downloads the offer between failed boots crash-loops forever.
-  const bootAttempts =
-    state.pending?.updateId === update.updateId ? state.pending.bootAttempts : 0;
+  const bootAttempts = state.pending?.updateId === update.updateId ? state.pending.bootAttempts : 0;
   return {
     ...state,
     pending: {

@@ -137,8 +137,7 @@ async function makeUpdater(
     updater.source = {
       fetchCheckResponse: async () => ({
         raw: options.response,
-        manifestUrl:
-          'https://updates.example.com/production/darwin/arm64/runtime-7/manifest.json',
+        manifestUrl: 'https://updates.example.com/production/darwin/arm64/runtime-7/manifest.json',
       }),
     };
   }
@@ -475,7 +474,12 @@ describe('boot-time repair', () => {
 
     // update_1's files are gone (quarantine/corruption) — repair moves it out
     // of `current` without blacklisting.
-    const repair = await repairBootTarget(paths, updater.slots, updater.slots.current, silentLogger);
+    const repair = await repairBootTarget(
+      paths,
+      updater.slots,
+      updater.slots.current,
+      silentLogger,
+    );
     expect(repair.corrupted).toEqual([{ updateId: 'update_1', slot: 'current' }]);
     expect(repair.state.blacklisted).toEqual([]);
     updater.slots = repair.state;

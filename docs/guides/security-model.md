@@ -17,11 +17,11 @@ never on the update server.
 
 Consequences worth spelling out:
 
-| If this is compromised…      | …the attacker can                                                                 | …but cannot                                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Your update server / CDN     | withhold updates (freeze at the current version)                                  | execute anything you didn't sign, alter any bundle byte, forge a rollback directive, replay an OLD signed update as a downgrade, or cross-serve another channel/project's updates |
-| The dashboard / an API token | repoint channels at older **signed** updates, change rollouts                     | make devices run unsigned code, roll back to embedded (needs a signed directive — CLI only)                |
-| Your **private key**         | ship arbitrary code to your fleet                                                 | — this is game over; see rotation below                                                                    |
+| If this is compromised…      | …the attacker can                                             | …but cannot                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Your update server / CDN     | withhold updates (freeze at the current version)              | execute anything you didn't sign, alter any bundle byte, forge a rollback directive, replay an OLD signed update as a downgrade, or cross-serve another channel/project's updates |
+| The dashboard / an API token | repoint channels at older **signed** updates, change rollouts | make devices run unsigned code, roll back to embedded (needs a signed directive — CLI only)                                                                                       |
+| Your **private key**         | ship arbitrary code to your fleet                             | — this is game over; see rotation below                                                                                                                                           |
 
 Replay/downgrade protection is layered. Every signed manifest carries a
 monotonic per-channel `sequence`; devices persist the highest sequence they
@@ -32,7 +32,7 @@ channels cannot be leveraged to cross-serve updates. Rollback directives are
 scoped the same way, carry an `expiresAt`, and are one-shot per device (the
 applied `issuedAt` is persisted). Devices additionally never re-stage a
 **blacklisted** updateId, and the cloud API serves only the active
-deployment. What a compromised host can still do is *withhold* updates —
+deployment. What a compromised host can still do is _withhold_ updates —
 freezing is detectable only through fleet adoption metrics, so watch them
 during incidents. Still protect write access to a static host as you would a
 deploy pipeline.

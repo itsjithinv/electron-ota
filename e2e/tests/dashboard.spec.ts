@@ -154,11 +154,7 @@ async function fetchIngestToken(apiUrl: string, slug: string): Promise<string> {
   return ((await response.json()) as { ingestToken: string }).ingestToken;
 }
 
-async function postEvents(
-  apiUrl: string,
-  events: unknown[],
-  ingestToken: string,
-): Promise<void> {
+async function postEvents(apiUrl: string, events: unknown[], ingestToken: string): Promise<void> {
   for (let i = 0; i < events.length; i += 100) {
     const response = await fetch(`${apiUrl}/api/v1/events`, {
       method: 'POST',

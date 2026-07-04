@@ -224,9 +224,7 @@ export class S3BlobStore implements BlobStore {
   async delete(key: string): Promise<void> {
     const client = await this.clientPromise;
     const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
-    await client.send(
-      new DeleteObjectCommand({ Bucket: this.bucket, Key: this.objectKey(key) }),
-    );
+    await client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.objectKey(key) }));
   }
 
   publicUrl(key: string): string | null {

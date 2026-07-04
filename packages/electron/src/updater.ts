@@ -97,12 +97,10 @@ export type CheckResult =
   | { status: 'error'; code: string; message: string };
 
 export type DownloadResult =
-  | { status: 'downloaded'; manifest: UpdateManifest }
-  | { status: 'busy'; code: BusyCode };
+  { status: 'downloaded'; manifest: UpdateManifest } | { status: 'busy'; code: BusyCode };
 
 export type ActivateResult =
-  | { status: 'staged'; manifest: UpdateManifest }
-  | { status: 'busy'; code: BusyCode };
+  { status: 'staged'; manifest: UpdateManifest } | { status: 'busy'; code: BusyCode };
 
 export interface StartResult {
   /** URL to pass to `BrowserWindow.loadURL()`. */
@@ -1032,11 +1030,7 @@ class Updater implements ElectronOtaUpdater {
  * crash signals are only honoured for webContents whose URL passes this —
  * DevTools, splash windows, PDF viewers etc. must not settle probation.
  */
-export function isBundleUrl(
-  url: string | null | undefined,
-  scheme: string,
-  host: string,
-): boolean {
+export function isBundleUrl(url: string | null | undefined, scheme: string, host: string): boolean {
   if (!url) return false;
   const prefix = `${scheme}://${host}`.toLowerCase();
   const candidate = url.toLowerCase();

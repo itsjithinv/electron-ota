@@ -1,7 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { discardPending, type BundleRef, type SlotState, type UpdateManifest } from '@electron-ota/core';
+import {
+  discardPending,
+  type BundleRef,
+  type SlotState,
+  type UpdateManifest,
+} from '@electron-ota/core';
 
 import { bundleDir, updateDir, updateManifestFile, type OtaPaths } from '../paths';
 import type { Logger } from '../util/logger';
