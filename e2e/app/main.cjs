@@ -54,6 +54,11 @@ for (const eventName of [
 ]) {
   updater.on(eventName, (payload) => {
     globalThis.__events.push({ event: eventName, payload: payload ?? null });
+    // Surface failures to stderr so CI logs show WHY a check failed, not just
+    // that an assertion saw status:'error'.
+    if (eventName === 'failed') {
+      process.stderr.write(`[ota-app] failed: ${JSON.stringify(payload ?? null)}\n`);
+    }
   });
 }
 
@@ -75,6 +80,7 @@ app.whenReady().then(async () => {
     await win.loadURL(started.url);
   } catch (error) {
     globalThis.__startError = String(error);
+    process.stderr.write(`[ota-app] start() failed: ${String(error)}\n`);
   }
 });
 
