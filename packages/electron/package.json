@@ -3,6 +3,30 @@
   "version": "0.1.0",
   "description": "Electron main-process SDK for electron-ota renderer OTA updates",
   "license": "MIT",
+  "author": "Jithin Vijayan",
+  "homepage": "https://github.com/itsjithinv/electron-ota/tree/main/packages/electron#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itsjithinv/electron-ota.git",
+    "directory": "packages/electron"
+  },
+  "bugs": {
+    "url": "https://github.com/itsjithinv/electron-ota/issues"
+  },
+  "keywords": [
+    "electron",
+    "electron-ota",
+    "ota",
+    "over-the-air",
+    "updates",
+    "renderer",
+    "sdk",
+    "electron-updater",
+    "auto-update"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -28,7 +52,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "tsup"
   },
   "dependencies": {
     "@electron-ota/core": "workspace:*",

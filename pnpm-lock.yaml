@@ -105,6 +105,9 @@ importers:
 
   e2e:
     devDependencies:
+      '@electron-ota/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
       '@electron-ota/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -126,9 +129,6 @@ importers:
       electron:
         specifier: ^33.2.0
         version: 33.4.11
-      electron-ota:
-        specifier: workspace:*
-        version: link:../packages/cli
       playwright:
         specifier: ^1.49.0
         version: 1.61.1
@@ -141,39 +141,39 @@ importers:
 
   examples/electron-builder:
     devDependencies:
+      '@electron-ota/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@electron-ota/electron':
         specifier: workspace:*
         version: link:../../packages/electron
       electron:
         specifier: ^33.2.0
         version: 33.4.11
-      electron-ota:
-        specifier: workspace:*
-        version: link:../../packages/cli
 
   examples/electron-forge:
     devDependencies:
+      '@electron-ota/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@electron-ota/electron':
         specifier: workspace:*
         version: link:../../packages/electron
       electron:
         specifier: ^33.2.0
         version: 33.4.11
-      electron-ota:
-        specifier: workspace:*
-        version: link:../../packages/cli
 
   examples/electron-vite:
     devDependencies:
+      '@electron-ota/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@electron-ota/electron':
         specifier: workspace:*
         version: link:../../packages/electron
       electron:
         specifier: ^33.2.0
         version: 33.4.11
-      electron-ota:
-        specifier: workspace:*
-        version: link:../../packages/cli
       vite:
         specifier: ^5.4.10
         version: 5.4.21(@types/node@20.19.43)

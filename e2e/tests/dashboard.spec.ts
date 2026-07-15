@@ -14,7 +14,7 @@ import {
   runLogin,
   saveConfig,
   type CliContext,
-} from 'electron-ota';
+} from '@electron-ota/cli';
 
 import { ADMIN_TOKEN, startCloudApi } from '../helpers/cloud-server';
 import { rendererFiles } from '../helpers/publish';

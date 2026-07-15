@@ -87,9 +87,9 @@ registry with npmjs proxying:
 
 ```sh
 pnpm registry:local     # Verdaccio on http://localhost:4873
-pnpm publish:local      # publish @electron-ota/* + electron-ota to it
+pnpm publish:local      # publish @electron-ota/* to it
 # in any app on your machine:
-npm install --registry http://localhost:4873 @electron-ota/electron electron-ota
+npm install --registry http://localhost:4873 @electron-ota/electron @electron-ota/cli
 ```
 
 ## License

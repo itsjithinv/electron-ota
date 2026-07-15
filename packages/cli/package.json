@@ -1,8 +1,32 @@
 {
-  "name": "electron-ota",
+  "name": "@electron-ota/cli",
   "version": "0.1.0",
   "description": "CLI for electron-ota: init, keys, update, promote, rollback, channel, status",
   "license": "MIT",
+  "author": "Jithin Vijayan",
+  "homepage": "https://github.com/itsjithinv/electron-ota/tree/main/packages/cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itsjithinv/electron-ota.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/itsjithinv/electron-ota/issues"
+  },
+  "keywords": [
+    "electron",
+    "electron-ota",
+    "ota",
+    "over-the-air",
+    "updates",
+    "cli",
+    "renderer",
+    "deploy",
+    "rollback"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -26,7 +50,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "tsup"
   },
   "dependencies": {
     "@electron-ota/core": "workspace:*",

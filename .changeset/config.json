@@ -8,7 +8,7 @@
       "@electron-ota/core",
       "@electron-ota/electron",
       "@electron-ota/server-contract",
-      "electron-ota"
+      "@electron-ota/cli"
     ]
   ],
   "access": "public",
