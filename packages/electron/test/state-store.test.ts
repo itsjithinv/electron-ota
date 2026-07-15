@@ -122,6 +122,35 @@ describe('validateSlotState', () => {
     ).toBeNull();
   });
 
+  it('round-trips the anti-replay watermarks', async () => {
+    const dir = await tmpdir();
+    const store = await makeStore(dir);
+    const withWatermarks = {
+      ...validState,
+      lastAcceptedSequence: 42,
+      lastDirectiveIssuedAt: '2026-07-04T11:00:00.000Z',
+    };
+    await store.save(withWatermarks as never);
+    const { state, source } = await store.load();
+    expect(source).toBe('disk');
+    expect(state.lastAcceptedSequence).toBe(42);
+    expect(state.lastDirectiveIssuedAt).toBe('2026-07-04T11:00:00.000Z');
+  });
+
+  it('accepts states without watermarks (pre-sequence state.json files)', () => {
+    const state = validateSlotState(validState);
+    expect(state).toEqual(validState);
+    expect(state).not.toHaveProperty('lastAcceptedSequence');
+    expect(state).not.toHaveProperty('lastDirectiveIssuedAt');
+  });
+
+  it('rejects malformed watermarks', () => {
+    expect(validateSlotState({ ...validState, lastAcceptedSequence: -1 })).toBeNull();
+    expect(validateSlotState({ ...validState, lastAcceptedSequence: 1.5 })).toBeNull();
+    expect(validateSlotState({ ...validState, lastAcceptedSequence: 'high' })).toBeNull();
+    expect(validateSlotState({ ...validState, lastDirectiveIssuedAt: 12345 })).toBeNull();
+  });
+
   it('normalizes optional pending provenance fields', () => {
     const state = validateSlotState({
       ...validState,

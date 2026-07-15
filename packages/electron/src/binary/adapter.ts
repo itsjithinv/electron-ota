@@ -31,7 +31,10 @@ export interface BinaryUpdateAdapter {
  * peer; only apps that opt into binary updates need it).
  */
 export interface ElectronUpdaterLike {
-  checkForUpdates(): Promise<{ updateInfo?: { version?: string } } | null>;
+  checkForUpdates(): Promise<{
+    isUpdateAvailable?: boolean;
+    updateInfo?: { version?: string };
+  } | null>;
   downloadUpdate?(): Promise<unknown>;
   quitAndInstall?(...args: unknown[]): void;
   autoDownload?: boolean;
@@ -71,8 +74,11 @@ export function electronUpdaterAdapter(instance?: ElectronUpdaterLike): BinaryUp
       // The OTA SDK only wants to KNOW; downloading is a separate decision.
       if (au.autoDownload !== undefined) au.autoDownload = false;
       const result = await au.checkForUpdates();
-      const version = result?.updateInfo?.version;
-      return version !== undefined ? { available: true, version } : { available: false };
+      // electron-updater populates updateInfo on EVERY check (even "you are
+      // current"); isUpdateAvailable is the actual availability signal.
+      if (result?.isUpdateAvailable !== true) return { available: false };
+      const version = result.updateInfo?.version;
+      return { available: true, ...(version !== undefined && { version }) };
     },
     async downloadBinaryUpdate(): Promise<void> {
       await resolve().downloadUpdate?.();

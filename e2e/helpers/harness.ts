@@ -107,11 +107,30 @@ export class Harness {
         fakeBinaryVersion: this.overrides.fakeBinaryVersion,
       }),
     };
-    return _electron.launch({
+    const app = await _electron.launch({
       executablePath: electronBinary,
-      args: [appMain],
+      // Headless-Linux CI hardening (harmless on macOS/dev):
+      // --no-sandbox — GitHub Actions runners lack the user namespaces / SUID
+      //   sandbox Chromium needs;
+      // --disable-gpu / --disable-software-rasterizer — no GPU under xvfb, so
+      //   skip GPU init (its failures otherwise cascade into ERR_FAILED page
+      //   loads of app://);
+      // --disable-dev-shm-usage — the runner's small /dev/shm crashes renderers.
+      args: [
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-software-rasterizer',
+        '--disable-dev-shm-usage',
+        appMain,
+      ],
       env: { ...process.env, OTA_TEST_CONFIG: JSON.stringify(config) },
     });
+    // Forward the Electron process's stderr so CI logs surface the SDK's
+    // failure reasons ([ota-app] …) instead of only the assertion diff.
+    app.process().stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(`[electron] ${chunk.toString()}`);
+    });
+    return app;
   }
 
   /** Launch and wait until start() resolved inside the app. */

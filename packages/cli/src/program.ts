@@ -16,6 +16,7 @@ import { runReleaseBinary } from './commands/release-binary';
 import { runKeysGenerate, runKeysRotate } from './commands/keys';
 import { runPromote, runRollback } from './commands/deploys';
 import { runChannelList, runStatus } from './commands/status';
+import { runSync } from './commands/sync';
 import { runUpdate } from './commands/update';
 import { loadConfig } from './config';
 import { defaultContext, type CliContext } from './context';
@@ -96,6 +97,11 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
     .option('--platforms <list>', 'comma-separated platforms (default: config)', splitList)
     .option('--arches <list>', 'comma-separated arches (default: config)', splitList)
     .option('--message <text>', 'release note stored in manifest metadata')
+    .option(
+      '--sequence <n>',
+      'manifest sequence (downgrade guard; default: sign-time epoch ms)',
+      (v) => Number(v),
+    )
     .option('--rollout <percent>', 'cloud mode: initial rollout percentage', (v) => Number(v))
     .option('--no-deploy', 'cloud mode: publish without deploying')
     .option('--static-out <dir>', 'static tree output directory (default: config)')
@@ -113,6 +119,7 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
             message: opts.message,
             rollout: opts.rollout,
             noDeploy: opts.deploy === false,
+            sequence: opts.sequence,
           },
           ctx,
         );
@@ -131,6 +138,7 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
           message: opts.message,
           staticOut: opts.staticOut,
           publicUrl: opts.publicUrl,
+          sequence: opts.sequence,
         },
         ctx,
       );
@@ -164,13 +172,21 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
   program
     .command('rollback')
     .description(
-      'roll a channel back to a previous update, a specific update, or the embedded bundle',
+      'roll a channel back to a previous update, a specific update, or the embedded bundle. ' +
+        'Update rollbacks re-sign the target manifest with a fresh sequence. ' +
+        'rollback-to-embedded directives are one-shot per device and EXPIRE ' +
+        '(default 48h) — re-issue the rollback if the incident outlasts the window',
     )
     .argument('<channel>', 'channel to roll back')
     .option('--to <target>', 'updateId to roll back to, or "embedded"')
     .option('--directive <name>', 'publish a directive instead (rollback-to-embedded)')
     .option('--runtime <version>', 'runtime line to roll back (default: config)')
     .option('--reason <text>', 'reason recorded in history (and in the directive)')
+    .option(
+      '--expires-hours <n>',
+      'directive lifetime in hours (default 48, max 720; only with --to embedded)',
+      (v) => Number(v),
+    )
     .option('--static-out <dir>', 'static tree output directory (default: config)')
     .action(async (channel, opts) => {
       if (await isCloudMode(ctx)) {
@@ -180,6 +196,7 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
             to: opts.directive === 'rollback-to-embedded' ? 'embedded' : opts.to,
             runtime: opts.runtime,
             reason: opts.reason,
+            expiresHours: opts.expiresHours,
           },
           ctx,
         );
@@ -193,6 +210,7 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
           runtime: opts.runtime,
           reason: opts.reason,
           staticOut: opts.staticOut,
+          expiresHours: opts.expiresHours,
         },
         ctx,
       );
@@ -200,14 +218,30 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
 
   program
     .command('release-binary')
-    .description('register full-binary release metadata (installers stay with your CI)')
+    .description(
+      'register full-binary release metadata (installers stay with your CI). ' +
+        'With --updater-feed (static mode), also writes an electron-updater feed at ' +
+        '<static-out>/binaries/<channel>/<platform>/<arch>/latest.yml ' +
+        '(latest-mac.yml on darwin, latest-linux.yml on linux)',
+    )
     .requiredOption('--version <semver>', 'app version of the binary release')
     .requiredOption('--runtime <version>', 'runtimeVersion this binary ships')
     .requiredOption('--platform <name>', 'darwin | win32 | linux')
     .requiredOption('--arch <name>', 'x64 | arm64 | ia32 | armv7l')
     .requiredOption('--url <url>', 'installer download URL')
-    .option('--sha512 <hash>', 'installer checksum')
-    .option('--channel <name>', 'channel this binary serves')
+    .option(
+      '--sha512 <hash>',
+      'installer checksum (base64 SHA-512; computed when --installer is given)',
+    )
+    .option(
+      '--installer <path>',
+      'local installer file — its SHA-512 and size are computed and registered',
+    )
+    .option(
+      '--updater-feed',
+      'static mode: emit/update the electron-updater feed (requires --installer)',
+    )
+    .option('--channel <name>', 'channel this binary serves (feed path default: production)')
     .option('--notes <text>', 'release notes')
     .option('--static-out <dir>', 'static tree output directory (default: config)')
     .action(async (opts) => {
@@ -219,9 +253,41 @@ export function buildProgram(ctx: CliContext = defaultContext()): Command {
           arch: opts.arch,
           url: opts.url,
           sha512: opts.sha512,
+          installer: opts.installer,
+          updaterFeed: opts.updaterFeed ?? false,
           channel: opts.channel,
           notes: opts.notes,
           staticOut: opts.staticOut,
+        },
+        ctx,
+      );
+    });
+
+  program
+    .command('sync')
+    .description(
+      'upload the static tree to S3 in a safe order: immutable content (u/, binaries/) first, ' +
+        'then channel manifest pointers, then index.json — so a device can never fetch a ' +
+        'manifest whose bundle is not uploaded yet. Sets Cache-Control: immutable on u/ and ' +
+        'no-cache on pointers. Never deletes remote objects (the tree is immutable; ' +
+        'pruning old updates is a separate GC concern). Credentials come from the ' +
+        'standard AWS environment/config chain',
+    )
+    .argument('<s3-uri>', 'destination, e.g. s3://my-bucket/updates')
+    .option('--static-out <dir>', 'static tree output directory (default: config)')
+    .option('--region <region>', 'AWS region override')
+    .option('--endpoint <url>', 'custom S3 endpoint (MinIO, Cloudflare R2)')
+    .option('--force-path-style', 'use path-style addressing (MinIO)')
+    .option('--dry-run', 'print the phased upload plan without uploading')
+    .action(async (s3Uri, opts) => {
+      await runSync(
+        {
+          s3Uri,
+          staticOut: opts.staticOut,
+          region: opts.region,
+          endpoint: opts.endpoint,
+          forcePathStyle: opts.forcePathStyle,
+          dryRun: opts.dryRun,
         },
         ctx,
       );

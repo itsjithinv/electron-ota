@@ -9,13 +9,60 @@ export const PROTOCOL_VERSION = 1;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
-export const updateIdSchema = z.string().min(1).max(128).regex(ID_PATTERN, {
-  message: 'updateId must be filesystem-safe: [A-Za-z0-9._-], not starting with . or -',
-});
+/**
+ * Windows carves extra holes in an otherwise-safe charset: `CON`/`NUL`/`COM1`
+ * (with or without an extension) are reserved device names, and Win32 strips
+ * trailing dots — so `update7.` and `update7` would silently collide into ONE
+ * directory, corrupting an "immutable" update slot.
+ */
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
-export const channelSchema = z.string().min(1).max(64).regex(ID_PATTERN, {
-  message: 'channel must match [A-Za-z0-9._-], not starting with . or -',
-});
+export function isWindowsSafeSegment(segment: string): boolean {
+  return !WINDOWS_RESERVED_NAME.test(segment) && !segment.endsWith('.');
+}
+
+const windowsSafe = {
+  message: 'must not be a Windows reserved device name (CON, NUL, COM1…) or end with a dot',
+};
+
+export const updateIdSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(ID_PATTERN, {
+    message: 'updateId must be filesystem-safe: [A-Za-z0-9._-], not starting with . or -',
+  })
+  .refine(isWindowsSafeSegment, windowsSafe);
+
+export const channelSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(ID_PATTERN, {
+    message: 'channel must match [A-Za-z0-9._-], not starting with . or -',
+  })
+  .refine(isWindowsSafeSegment, windowsSafe);
+
+/**
+ * Runtime versions are semantically opaque, but they appear as path segments
+ * in the static tree and in check URLs, so they get the same filesystem-safe
+ * treatment as updateId/channel.
+ */
+export const runtimeVersionSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(ID_PATTERN, {
+    message: 'runtimeVersion must be filesystem-safe: [A-Za-z0-9._-], not starting with . or -',
+  })
+  .refine(isWindowsSafeSegment, windowsSafe);
+
+/**
+ * Identifies the application a payload belongs to. One signing key often
+ * signs several projects (shared CI); the projectId inside the signed
+ * manifest is what stops app X's update from being served to app Y.
+ */
+export const projectIdSchema = z.string().min(1).max(64);
 
 export const sha256HexSchema = z
   .string()
@@ -32,9 +79,16 @@ export const archSchema = z.enum(['x64', 'arm64', 'ia32', 'armv7l']);
 export function isSafeRelativePath(p: string): boolean {
   if (p.length === 0 || p.length > 1024) return false;
   if (p.includes('\\') || p.includes('\0')) return false;
+  // Colons cover both drive letters (C:) and NTFS alternate data streams
+  // (file.js:stream) — neither has any business inside a bundle path.
+  if (p.includes(':')) return false;
   if (p.startsWith('/')) return false;
-  if (/^[A-Za-z]:/.test(p)) return false;
-  return p.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+  return p
+    .split('/')
+    .every(
+      (segment) =>
+        segment !== '' && segment !== '.' && segment !== '..' && isWindowsSafeSegment(segment),
+    );
 }
 
 export const safeRelativePathSchema = z.string().refine(isSafeRelativePath, {
@@ -43,13 +97,42 @@ export const safeRelativePathSchema = z.string().refine(isSafeRelativePath, {
 
 export const runtimeCompatibilitySchema = z.object({
   /** Exact-match set in protocol v1 — runtime versions are opaque strings, not semver. */
-  runtimeVersions: z.array(z.string().min(1).max(128)).nonempty(),
+  runtimeVersions: z.array(runtimeVersionSchema).nonempty(),
   /** Optional semver range over the installed app version. */
   appVersionRange: z.string().min(1).max(256).optional(),
 });
 
+/**
+ * Bundle URLs must be https. Plain http is allowed only for loopback hosts
+ * (local development); anything else — file:, data:, javascript:, http to a
+ * real host — turns the downloader into a primitive it must never be.
+ */
+export function isAllowedBundleUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  if (url.protocol === 'http:') {
+    const host = url.hostname;
+    return (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '127.0.0.1' ||
+      host === '[::1]'
+    );
+  }
+  return false;
+}
+
+export const bundleUrlSchema = z.string().url().refine(isAllowedBundleUrl, {
+  message: 'bundle.url must be https (http is allowed only for localhost)',
+});
+
 export const bundleDescriptorSchema = z.object({
-  url: z.string().url(),
+  url: bundleUrlSchema,
   sha256: sha256HexSchema,
   size: z.number().int().positive(),
 });
@@ -57,6 +140,16 @@ export const bundleDescriptorSchema = z.object({
 export const updateManifestSchema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION),
   updateId: updateIdSchema,
+  projectId: projectIdSchema,
+  /**
+   * Publisher-assigned monotonic deployment counter for the channel. Devices
+   * remember the highest sequence they have accepted and refuse anything
+   * lower, which is what stops a stale cache or hijacked host from replaying
+   * an old signed manifest as a downgrade. Publishers stamp it from a
+   * monotonic source (the CLI uses sign-time epoch milliseconds); rollbacks
+   * re-sign the target manifest with a fresh, higher sequence.
+   */
+  sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   rendererVersion: z.string().min(1).max(128),
   runtimeCompatibility: runtimeCompatibilitySchema,
   channel: channelSchema,
@@ -85,11 +178,22 @@ export const noUpdateCheckResponseSchema = z.object({
   type: z.literal('noUpdate'),
 });
 
+/**
+ * Fleet-wide rollback directives are scoped and perishable: `projectId` and
+ * `channel` stop a directive issued for one app/channel from being replayed
+ * against another that shares the signing key, `expiresAt` bounds how long a
+ * captured directive stays usable from a hijacked host, and clients persist
+ * the last applied `issuedAt` so an already-applied directive can never be
+ * replayed (that check needs no trustworthy local clock).
+ */
 export const rollBackToEmbeddedResponseSchema = z.object({
   type: z.literal('rollBackToEmbedded'),
+  projectId: projectIdSchema,
+  channel: channelSchema,
   reason: z.string().max(1024).optional(),
   parameters: z.object({
     issuedAt: z.string().datetime({ offset: true }),
+    expiresAt: z.string().datetime({ offset: true }),
   }),
   signature: signatureEnvelopeSchema,
 });

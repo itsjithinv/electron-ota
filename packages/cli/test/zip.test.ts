@@ -49,4 +49,43 @@ describe('createDeterministicZip', () => {
     await fs.mkdir(empty);
     await expect(createDeterministicZip(empty)).rejects.toThrow(/build your renderer/);
   });
+
+  it('rejects symlinked files instead of silently dropping them', async () => {
+    const { cwd } = await tmpProject();
+    const dir = await writeRenderer(cwd);
+    await fs.symlink(path.join(dir, 'index.html'), path.join(dir, 'assets', 'linked.html'));
+
+    const error = await createDeterministicZip(dir).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(CliError);
+    expect(String(error)).toContain('assets/linked.html');
+    expect(String(error)).toMatch(/self-contained/);
+  });
+
+  it('rejects symlinked directories (the pnpm node_modules layout)', async () => {
+    const { cwd } = await tmpProject();
+    const dir = await writeRenderer(cwd);
+    const real = path.join(cwd, 'real-pkg');
+    await fs.mkdir(real, { recursive: true });
+    await fs.writeFile(path.join(real, 'lib.js'), 'lib');
+    await fs.symlink(real, path.join(dir, 'node_modules'), 'dir');
+
+    await expect(createDeterministicZip(dir)).rejects.toThrow(/node_modules/);
+  });
+
+  it('names every offending entry in one error', async () => {
+    const { cwd } = await tmpProject();
+    const dir = await writeRenderer(cwd);
+    await fs.symlink(path.join(dir, 'index.html'), path.join(dir, 'a.html'));
+    await fs.symlink(path.join(dir, 'index.html'), path.join(dir, 'b.html'));
+
+    const error = await createDeterministicZip(dir).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(String(error)).toContain('a.html');
+    expect(String(error)).toContain('b.html');
+  });
 });

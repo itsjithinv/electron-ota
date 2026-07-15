@@ -1,11 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { logout as revokeSession } from './api';
 import { useAuth } from './auth';
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { logout } = useAuth();
+  const { token, logout } = useAuth();
   const { project } = useParams();
+  const signOut = () => {
+    if (token) void revokeSession(token);
+    logout();
+  };
   return (
     <div className="layout">
       <div className="topbar">
@@ -21,7 +26,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </>
         )}
         <span className="spacer" />
-        <button className="ghost" onClick={logout}>
+        <button className="ghost" onClick={signOut}>
           sign out
         </button>
       </div>

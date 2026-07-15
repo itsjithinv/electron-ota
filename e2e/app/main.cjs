@@ -10,6 +10,12 @@ const { createElectronOtaUpdater } = require('@electron-ota/electron');
 const cfg = JSON.parse(process.env.OTA_TEST_CONFIG);
 app.setPath('userData', cfg.userData);
 
+// Diagnostic marker: proves which SDK build is running and whether the main
+// process has a global fetch on this platform.
+process.stderr.write(
+  `[ota-app] boot: globalThis.fetch=${typeof globalThis.fetch} sdk-fetch=resolveFetch-v2\n`,
+);
+
 // Created before app ready so the privileged app:// scheme registers in time.
 const updater = createElectronOtaUpdater({
   appVersion: cfg.appVersion,
@@ -54,6 +60,11 @@ for (const eventName of [
 ]) {
   updater.on(eventName, (payload) => {
     globalThis.__events.push({ event: eventName, payload: payload ?? null });
+    // Surface failures to stderr so CI logs show WHY a check failed, not just
+    // that an assertion saw status:'error'.
+    if (eventName === 'failed') {
+      process.stderr.write(`[ota-app] failed: ${JSON.stringify(payload ?? null)}\n`);
+    }
   });
 }
 
@@ -75,6 +86,7 @@ app.whenReady().then(async () => {
     await win.loadURL(started.url);
   } catch (error) {
     globalThis.__startError = String(error);
+    process.stderr.write(`[ota-app] start() failed: ${String(error)}\n`);
   }
 });
 

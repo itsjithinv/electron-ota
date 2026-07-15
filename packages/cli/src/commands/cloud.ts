@@ -1,20 +1,18 @@
 import path from 'node:path';
 
-import {
-  sha256Hex,
-  signManifest,
-  signRollbackDirective,
-  updateManifestSchema,
-  type UpdateManifest,
-} from '@electron-ota/core';
+import { sha256Hex, updateManifestSchema, type UpdateManifest } from '@electron-ota/core';
+import { createUpdateResponseSchema } from '@electron-ota/server-contract';
 
 import { CloudClient, loadCloudToken, saveCloudToken } from '../cloud';
 import { loadConfig, type CliConfig } from '../config';
 import { CliError, type CliContext } from '../context';
-import { loadPrivateKey } from '../keys';
+import { warnIfFreshlyRotatedKey } from '../keys';
+import { createSigner } from '../signer';
 import { warnOnSuspiciousRuntime } from '../runtime-warning';
 import { generateUpdateId } from '../util';
 import { createDeterministicZip } from '../zip';
+import { assertValidChannel, normalizeRuntimes, resolveSequence } from './update';
+import { resolveExpiry } from './deploys';
 
 export async function cloudClient(config: CliConfig, ctx: CliContext): Promise<CloudClient> {
   if (!config.cloud) {
@@ -56,6 +54,8 @@ export interface CloudUpdateOptions {
   rollout?: number;
   /** Publish without deploying (deploy later with promote). */
   noDeploy?: boolean;
+  /** Manifest sequence override; defaults to sign-time epoch milliseconds. */
+  sequence?: number;
 }
 
 /**
@@ -69,7 +69,7 @@ export async function runCloudUpdate(
 ): Promise<{ updateId: string }> {
   const config = await loadConfig(ctx);
   const client = await cloudClient(config, ctx);
-  const signingKey = await loadPrivateKey(config, ctx);
+  const signer = await createSigner(config, ctx);
 
   // The signing key must be registered or finalize will refuse — keep it fresh.
   await client.post(`/api/v1/projects/${config.project}/keys`, {
@@ -79,15 +79,15 @@ export async function runCloudUpdate(
 
   const rendererDir = path.resolve(ctx.cwd, options.dir ?? config.renderer.dir);
   const entrypoint = options.entrypoint ?? config.renderer.entrypoint;
-  const runtimeVersions = (
-    Array.isArray(options.runtime)
-      ? options.runtime
-      : (options.runtime ?? config.runtimeVersion).split(',')
-  )
-    .map((r) => r.trim())
-    .filter(Boolean) as [string, ...string[]];
+  const runtimeVersions = normalizeRuntimes(options.runtime ?? config.runtimeVersion);
+  assertValidChannel(options.channel);
 
   await warnOnSuspiciousRuntime(ctx, runtimeVersions);
+
+  // Cloud mode has no local publish history to consult, so after a rotation
+  // every publish warns until `retiredKeys` is pruned (drop a retired key
+  // from the config once the fleet no longer trusts it).
+  warnIfFreshlyRotatedKey(ctx, config, 'unknown');
 
   const { zip, files } = await createDeterministicZip(rendererDir);
   if (!files.includes(entrypoint)) {
@@ -96,17 +96,33 @@ export async function runCloudUpdate(
   const now = new Date();
   const updateId = generateUpdateId(now);
 
-  const created = (await client.post(`/api/v1/projects/${config.project}/updates`, {
+  const createdRaw = await client.post(`/api/v1/projects/${config.project}/updates`, {
     updateId,
     sha256: sha256Hex(zip),
     size: zip.length,
-  })) as { bundleUrl: string };
+  });
+  const created = createUpdateResponseSchema.safeParse(createdRaw);
+  if (!created.success) {
+    throw new CliError(
+      `cloud API returned an invalid create-update response: ${created.error.issues[0]?.message ?? 'unknown error'}`,
+    );
+  }
 
-  await client.putRaw(`/api/v1/projects/${config.project}/updates/${updateId}/bundle`, zip);
+  // Honor the server's upload contract: PUT the bytes wherever uploadUrl
+  // points (which may be a presigned object-store URL, not the API — the
+  // client adds the bearer token only for API-origin uploads), then, when the
+  // upload bypassed the API, confirm it so the server can verify the stored
+  // object's hash before the update becomes usable.
+  await client.uploadBundle(created.data.uploadUrl, zip, created.data.uploadHeaders);
+  if (created.data.requiresCompletion) {
+    await client.post(`/api/v1/projects/${config.project}/updates/${updateId}/bundle/complete`);
+  }
 
   const manifest: UpdateManifest = updateManifestSchema.parse({
     protocolVersion: 1,
     updateId,
+    projectId: config.project,
+    sequence: resolveSequence(options.sequence, now),
     rendererVersion: options.rendererVersion ?? `0.0.0-ota.${now.getTime().toString(36)}`,
     runtimeCompatibility: {
       runtimeVersions,
@@ -116,11 +132,11 @@ export async function runCloudUpdate(
     platforms: config.platforms,
     arches: config.arches,
     entrypoint,
-    bundle: { url: created.bundleUrl, sha256: sha256Hex(zip), size: zip.length },
+    bundle: { url: created.data.bundleUrl, sha256: sha256Hex(zip), size: zip.length },
     createdAt: now.toISOString(),
     ...(options.message !== undefined && { metadata: { message: options.message } }),
   } satisfies Record<string, unknown>);
-  const signature = signManifest(manifest, signingKey);
+  const signature = await signer.signManifest(manifest);
 
   await client.post(`/api/v1/projects/${config.project}/updates/${updateId}/finalize`, {
     manifest,
@@ -175,7 +191,13 @@ export async function runCloudRollout(
 }
 
 export async function runCloudRollback(
-  options: { channel: string; to?: string; runtime?: string; reason?: string },
+  options: {
+    channel: string;
+    to?: string;
+    runtime?: string;
+    reason?: string;
+    expiresHours?: number;
+  },
   ctx: CliContext,
 ): Promise<void> {
   const config = await loadConfig(ctx);
@@ -183,13 +205,22 @@ export async function runCloudRollback(
   const runtimeVersion = options.runtime ?? config.runtimeVersion;
 
   if (options.to === 'embedded') {
-    const signingKey = await loadPrivateKey(config, ctx);
+    const signer = await createSigner(config, ctx);
+    const now = new Date();
+    // Scoped + perishable, same as static mode: projectId/channel prevent
+    // cross-app/channel replay of a directive signed by a shared key, and
+    // expiresAt bounds how long a captured directive stays usable.
     const directive = {
       type: 'rollBackToEmbedded' as const,
+      projectId: config.project,
+      channel: options.channel,
       ...(options.reason !== undefined && { reason: options.reason }),
-      parameters: { issuedAt: new Date().toISOString() },
+      parameters: {
+        issuedAt: now.toISOString(),
+        expiresAt: resolveExpiry(now, options.expiresHours),
+      },
     };
-    const signature = signRollbackDirective(directive, signingKey);
+    const signature = await signer.signDirective(directive);
     await client.post(`/api/v1/projects/${config.project}/rollback`, {
       channel: options.channel,
       runtimeVersion,
@@ -197,7 +228,10 @@ export async function runCloudRollback(
       ...(options.reason !== undefined && { reason: options.reason }),
     });
     ctx.log(
-      `✓ ${options.channel}/${runtimeVersion} now serves a signed rollback-to-embedded directive`,
+      `✓ ${options.channel}/${runtimeVersion} now serves a signed rollback-to-embedded directive (expires ${directive.parameters.expiresAt})`,
+    );
+    ctx.log(
+      `  directives are one-shot per device and expire — re-issue if the incident outlasts the window`,
     );
     return;
   }
@@ -209,6 +243,53 @@ export async function runCloudRollback(
     ...(options.reason !== undefined && { reason: options.reason }),
   })) as { updateId: string | null };
   ctx.log(`✓ rolled ${options.channel}/${runtimeVersion} back to ${result.updateId ?? 'embedded'}`);
+
+  // Devices that already accepted the bad update's sequence will refuse the
+  // rollback target's older manifest as a downgrade. The server cannot
+  // re-sign (it has no private key), so re-sign the same manifest with a
+  // fresh sequence and push it as the served envelope.
+  if (result.updateId) {
+    await refreshEnvelopeAfterRollback(client, config, result.updateId, ctx);
+  }
+}
+
+async function refreshEnvelopeAfterRollback(
+  client: CloudClient,
+  config: CliConfig,
+  updateId: string,
+  ctx: CliContext,
+): Promise<void> {
+  const signer = await createSigner(config, ctx);
+  const stored = (await client.get(
+    `/api/v1/projects/${config.project}/updates/${updateId}/envelope`,
+  )) as { manifest: unknown };
+  const manifest: UpdateManifest = updateManifestSchema.parse(stored.manifest);
+  const refreshed: UpdateManifest = {
+    ...manifest,
+    // Strictly greater than whatever the server stored, even if clocks drift.
+    sequence: Math.max(Date.now(), manifest.sequence + 1),
+  };
+  let signature;
+  try {
+    signature = await signer.signManifest(refreshed);
+  } catch {
+    // Key unavailable (no local file / no env seed / Secrets Manager fetch
+    // failed) — the rollback itself already succeeded server-side; only the
+    // downgrade-protecting re-sign is skipped.
+    ctx.log(
+      `⚠ signing key unavailable — devices already on the rolled-back-from update will refuse ` +
+        `${updateId}'s older manifest as a downgrade. Re-run the rollback where the key is ` +
+        `available, or publish a fresh update.`,
+    );
+    return;
+  }
+  await client.put(`/api/v1/projects/${config.project}/updates/${updateId}/envelope`, {
+    manifest: refreshed,
+    signature,
+  });
+  ctx.log(
+    `✓ re-signed ${updateId} with sequence ${refreshed.sequence} — already-updated devices will accept the rollback`,
+  );
 }
 
 export async function runCloudStatus(

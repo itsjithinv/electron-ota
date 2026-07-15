@@ -4,9 +4,14 @@ import path from 'node:path';
 import { createInitialSlotState, type SlotState } from '@electron-ota/core';
 import { describe, expect, it } from 'vitest';
 
-import { otaPaths, updateDir, updateManifestFile } from '../src/paths';
+import { bundleDir, otaPaths, updateDir, updateManifestFile } from '../src/paths';
 import { createHttpManifestSource } from '../src/source/http-source';
-import { collectGarbage, purgeIncompatibleUpdates } from '../src/storage/gc';
+import {
+  collectGarbage,
+  purgeIncompatibleUpdates,
+  repairBootTarget,
+  verifyStoredUpdate,
+} from '../src/storage/gc';
 import { silentLogger } from '../src/util/logger';
 import { tmpdir } from './helpers';
 
@@ -115,6 +120,168 @@ describe('collectGarbage', () => {
     expect(deleted).toEqual(['update_orphan']);
     expect(await fs.readdir(paths.updatesDir)).toEqual(['update_current']);
     expect(await fs.readdir(paths.downloadsDir)).toEqual([]);
+  });
+
+  it('never deletes a protected update dir even when no slot references it', async () => {
+    // Regression: after rollbackToPrevious()/discardPending() while running
+    // update X, no slot references X anymore — but the protocol handler is
+    // still serving its files this session.
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedUpdate(root, 'update_booted');
+    await seedUpdate(root, 'update_orphan');
+
+    const state = stateWith({ current: { type: 'embedded' } });
+    const deleted = await collectGarbage(paths, state, silentLogger, ['update_booted']);
+    expect(deleted).toEqual(['update_orphan']);
+    expect(await fs.readdir(paths.updatesDir)).toEqual(['update_booted']);
+  });
+
+  it('never deletes in-flight partial downloads for protected update ids', async () => {
+    // Regression: markHealthy()-triggered GC used to delete the .zip.partial
+    // of a download still streaming for a not-yet-staged update.
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await fs.mkdir(paths.downloadsDir, { recursive: true });
+    await fs.writeFile(path.join(paths.downloadsDir, 'update_inflight.zip.partial'), 'x');
+    await fs.writeFile(path.join(paths.downloadsDir, 'update_stale.zip.partial'), 'x');
+
+    await collectGarbage(paths, stateWith({}), silentLogger, ['update_inflight']);
+    expect(await fs.readdir(paths.downloadsDir)).toEqual(['update_inflight.zip.partial']);
+  });
+});
+
+/** Seeds a fully intact update: bundle dir, entrypoint file, manifest. */
+async function seedIntactUpdate(
+  root: string,
+  updateId: string,
+  entrypoint = 'index.html',
+): Promise<void> {
+  const paths = otaPaths(root);
+  await fs.mkdir(bundleDir(paths, updateId), { recursive: true });
+  await fs.writeFile(path.join(bundleDir(paths, updateId), entrypoint), '<html></html>');
+  await fs.writeFile(
+    updateManifestFile(paths, updateId),
+    JSON.stringify({
+      manifest: { entrypoint, runtimeCompatibility: { runtimeVersions: ['runtime-7'] } },
+    }),
+  );
+}
+
+function currentRef(updateId: string) {
+  return { type: 'update' as const, updateId, rendererVersion: '1.1' };
+}
+
+function pendingRef(updateId: string) {
+  return {
+    updateId,
+    rendererVersion: '1.1',
+    bootAttempts: 1,
+    lastKnownDeploymentId: null,
+    lastVerifiedAt: null,
+  };
+}
+
+describe('verifyStoredUpdate', () => {
+  it('accepts an intact update and rejects missing dir / missing entrypoint', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedIntactUpdate(root, 'update_ok', 'main.html');
+    expect(await verifyStoredUpdate(paths, 'update_ok')).toBe(true);
+    expect(await verifyStoredUpdate(paths, 'update_missing')).toBe(false);
+
+    await fs.rm(path.join(bundleDir(paths, 'update_ok'), 'main.html'));
+    expect(await verifyStoredUpdate(paths, 'update_ok')).toBe(false);
+  });
+});
+
+describe('repairBootTarget', () => {
+  it('is a no-op for an intact boot target', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedIntactUpdate(root, 'update_A');
+    const state = stateWith({ current: currentRef('update_A') });
+
+    const repair = await repairBootTarget(paths, state, state.current, silentLogger);
+    expect(repair.corrupted).toEqual([]);
+    expect(repair.state).toBe(state);
+    expect(repair.boot).toEqual(currentRef('update_A'));
+  });
+
+  it('corrupt current falls back to an intact previous and cleans the junk dir', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedIntactUpdate(root, 'update_bad');
+    await seedIntactUpdate(root, 'update_prev');
+    // Corrupt the current update: entrypoint quarantined by antivirus.
+    await fs.rm(path.join(bundleDir(paths, 'update_bad'), 'index.html'));
+    const state = stateWith({
+      current: currentRef('update_bad'),
+      previous: currentRef('update_prev'),
+    });
+
+    const repair = await repairBootTarget(paths, state, state.current, silentLogger);
+    expect(repair.corrupted).toEqual([{ updateId: 'update_bad', slot: 'current' }]);
+    expect(repair.boot).toEqual(currentRef('update_prev'));
+    expect(repair.state.current).toEqual(currentRef('update_prev'));
+    expect(repair.state.previous).toBeNull();
+    expect(repair.state.blacklisted).toEqual([]); // corruption is not a bad release
+    // Corrupt directory deleted so the store holds no junk.
+    await expect(fs.access(updateDir(paths, 'update_bad'))).rejects.toThrow();
+    // The intact fallback is untouched.
+    expect(await verifyStoredUpdate(paths, 'update_prev')).toBe(true);
+  });
+
+  it('corrupt current with no previous falls back to embedded', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    const state = stateWith({ current: currentRef('update_gone') }); // dir never existed
+
+    const repair = await repairBootTarget(paths, state, state.current, silentLogger);
+    expect(repair.boot).toEqual({ type: 'embedded' });
+    expect(repair.state.current).toEqual({ type: 'embedded' });
+    expect(repair.state.blacklisted).toEqual([]);
+  });
+
+  it('corrupt current with a corrupt previous walks down to embedded', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedIntactUpdate(root, 'update_bad');
+    await fs.rm(path.join(bundleDir(paths, 'update_bad'), 'index.html'));
+    const state = stateWith({
+      current: currentRef('update_bad'),
+      previous: currentRef('update_also_gone'),
+    });
+
+    const repair = await repairBootTarget(paths, state, state.current, silentLogger);
+    expect(repair.corrupted.map((c) => c.updateId)).toEqual(['update_bad', 'update_also_gone']);
+    expect(repair.boot).toEqual({ type: 'embedded' });
+    expect(repair.state.blacklisted).toEqual([]);
+  });
+
+  it('corrupt pending is discarded WITHOUT blacklist and boots the fallback', async () => {
+    const root = await tmpdir();
+    const paths = otaPaths(root);
+    await seedIntactUpdate(root, 'update_pending');
+    await seedIntactUpdate(root, 'update_current');
+    await fs.rm(path.join(bundleDir(paths, 'update_pending'), 'index.html'));
+    const state = stateWith({
+      current: currentRef('update_current'),
+      pending: pendingRef('update_pending'),
+    });
+
+    // planBoot would have chosen the pending update.
+    const repair = await repairBootTarget(
+      paths,
+      state,
+      { type: 'update', updateId: 'update_pending', rendererVersion: '1.1' },
+      silentLogger,
+    );
+    expect(repair.corrupted).toEqual([{ updateId: 'update_pending', slot: 'pending' }]);
+    expect(repair.state.pending).toBeNull();
+    expect(repair.state.blacklisted).toEqual([]); // NOT blacklisted
+    expect(repair.boot).toEqual(currentRef('update_current'));
+    await expect(fs.access(updateDir(paths, 'update_pending'))).rejects.toThrow();
   });
 });
 

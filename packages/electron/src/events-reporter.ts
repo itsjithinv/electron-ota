@@ -1,4 +1,5 @@
 import type { FetchLike } from './source/http-source';
+import { resolveFetch } from './util/fetch';
 import type { Logger } from './util/logger';
 
 export type ReportableEventType =
@@ -33,6 +34,8 @@ export interface EventReporterOptions {
   project?: string | undefined;
   channel: string;
   deviceId: string;
+  /** Sent as the `x-ota-ingest-token` header when the endpoint requires one. */
+  ingestToken?: string | undefined;
   fetchImpl?: FetchLike | undefined;
   logger: Logger;
   now?: () => Date;
@@ -64,7 +67,7 @@ export class EventReporter {
 
   report(type: ReportableEventType, updateId?: string, details?: Record<string, unknown>): void {
     if (!this.enabled || this.#eventsUrl === null || this.#project === null) return;
-    const fetchImpl = this.#options.fetchImpl ?? (globalThis.fetch as FetchLike);
+    const fetchImpl = resolveFetch(this.#options.fetchImpl);
     const now = this.#options.now ?? (() => new Date());
     const event = {
       project: this.#project,
@@ -77,7 +80,12 @@ export class EventReporter {
     };
     void fetchImpl(this.#eventsUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(this.#options.ingestToken !== undefined && {
+          'x-ota-ingest-token': this.#options.ingestToken,
+        }),
+      },
       body: JSON.stringify([event]),
       signal: AbortSignal.timeout(5_000),
     })

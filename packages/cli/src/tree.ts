@@ -34,6 +34,12 @@ export interface TreeIndex {
       size: number;
       createdAt: string;
       message?: string;
+      /**
+       * keyId the update was signed with — lets publish warn when the active
+       * key has never shipped before (fresh rotation). Absent on updates
+       * published before this field existed: treated as unknown.
+       */
+      keyId?: string;
     }
   >;
   channels: Record<string, { runtimes: Record<string, ChannelRuntimeState> }>;

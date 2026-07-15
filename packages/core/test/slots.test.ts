@@ -9,6 +9,8 @@ import {
   isPendingStale,
   planBoot,
   promote,
+  recordAcceptedSequence,
+  recordDirectiveApplied,
   rollbackToEmbedded,
   rollbackToPrevious,
   stage,
@@ -70,6 +72,18 @@ describe('stage', () => {
     });
     expect(state.pending?.updateId).toBe('update_124');
     expect(state.pending?.bootAttempts).toBe(0);
+  });
+
+  it('restaging the SAME pending update preserves its crash counter', () => {
+    let state = staged();
+    state = { ...state, pending: { ...state.pending!, bootAttempts: 1 } };
+    const restaged = stage(state, {
+      updateId: 'update_123',
+      rendererVersion: '3.4.2-ui.9',
+      deploymentId: 'dep_457',
+      verifiedAt: T1,
+    });
+    expect(restaged.pending?.bootAttempts).toBe(1);
   });
 });
 
@@ -224,5 +238,42 @@ describe('blacklist', () => {
     const entry = { updateId: 'u', reason: 'r', createdAt: T0 };
     const once = blacklist(fresh(), entry);
     expect(blacklist(once, entry).blacklisted).toHaveLength(1);
+  });
+});
+
+describe('replay-protection bookkeeping', () => {
+  it('recordAcceptedSequence is monotonic', () => {
+    let state = fresh();
+    state = recordAcceptedSequence(state, 100);
+    expect(state.lastAcceptedSequence).toBe(100);
+    state = recordAcceptedSequence(state, 50);
+    expect(state.lastAcceptedSequence).toBe(100);
+    state = recordAcceptedSequence(state, 100);
+    expect(state.lastAcceptedSequence).toBe(100);
+    state = recordAcceptedSequence(state, 101);
+    expect(state.lastAcceptedSequence).toBe(101);
+  });
+
+  it('recordDirectiveApplied never moves backwards', () => {
+    let state = fresh();
+    state = recordDirectiveApplied(state, T1);
+    expect(state.lastDirectiveIssuedAt).toBe(T1);
+    state = recordDirectiveApplied(state, T0);
+    expect(state.lastDirectiveIssuedAt).toBe(T1);
+  });
+});
+
+describe('blacklist cap', () => {
+  it('keeps only the most recent MAX_BLACKLIST_ENTRIES entries', () => {
+    let state = fresh();
+    for (let i = 0; i < 60; i++) {
+      state = blacklist(state, { updateId: `update_${i}`, reason: 'boot-failed', createdAt: T0 });
+    }
+    expect(state.blacklisted).toHaveLength(50);
+    // Oldest were dropped, newest kept.
+    expect(isBlacklisted(state, 'update_0')).toBe(false);
+    expect(isBlacklisted(state, 'update_9')).toBe(false);
+    expect(isBlacklisted(state, 'update_10')).toBe(true);
+    expect(isBlacklisted(state, 'update_59')).toBe(true);
   });
 });

@@ -35,6 +35,18 @@ export interface SlotState {
   previous: BundleRef | null;
   pending: PendingUpdate | null;
   blacklisted: BlacklistEntry[];
+  /**
+   * Highest manifest sequence this device has accepted. Manifests with a
+   * lower sequence are replays/downgrades and must be rejected at check time.
+   * Absent on states written before sequences existed.
+   */
+  lastAcceptedSequence?: number;
+  /**
+   * `issuedAt` of the last rollBackToEmbedded directive this device applied.
+   * A directive at or before this instant has already been obeyed once and
+   * must never be obeyed again.
+   */
+  lastDirectiveIssuedAt?: string;
 }
 
 export class SlotTransitionError extends Error {
@@ -79,13 +91,16 @@ export function stage(
     throw new SlotTransitionError(`update ${update.updateId} is already current`);
   }
   // Restaging over an existing pending update is allowed: a newer update
-  // simply replaces the not-yet-activated one.
+  // simply replaces the not-yet-activated one. Restaging the SAME update,
+  // however, must not reset its crash counter — otherwise a device that
+  // re-downloads the offer between failed boots crash-loops forever.
+  const bootAttempts = state.pending?.updateId === update.updateId ? state.pending.bootAttempts : 0;
   return {
     ...state,
     pending: {
       updateId: update.updateId,
       rendererVersion: update.rendererVersion,
-      bootAttempts: 0,
+      bootAttempts,
       lastKnownDeploymentId: update.deploymentId ?? null,
       lastVerifiedAt: update.verifiedAt,
     },
@@ -120,12 +135,24 @@ export function promote(state: SlotState): SlotState {
   };
 }
 
+/**
+ * The blacklist only needs to cover updates a server might still offer; an
+ * entry from dozens of releases ago will never be offered again. Capping the
+ * list keeps state.json from growing (and its atomic rewrite from slowing)
+ * over years of occasional bad deploys.
+ */
+export const MAX_BLACKLIST_ENTRIES = 50;
+
 export function blacklist(
   state: SlotState,
   entry: { updateId: string; reason: string; createdAt: string },
 ): SlotState {
   if (isBlacklisted(state, entry.updateId)) return state;
-  return { ...state, blacklisted: [...state.blacklisted, entry] };
+  const entries = [...state.blacklisted, entry];
+  // Entries are appended in the order they happen, so the front is the oldest.
+  const blacklisted =
+    entries.length > MAX_BLACKLIST_ENTRIES ? entries.slice(-MAX_BLACKLIST_ENTRIES) : entries;
+  return { ...state, blacklisted };
 }
 
 export function discardPending(
@@ -187,6 +214,25 @@ export function rollbackToEmbedded(
     });
   }
   return next;
+}
+
+/** Record the highest accepted manifest sequence (monotonic — never moves backwards). */
+export function recordAcceptedSequence(state: SlotState, sequence: number): SlotState {
+  if (state.lastAcceptedSequence !== undefined && sequence <= state.lastAcceptedSequence) {
+    return state;
+  }
+  return { ...state, lastAcceptedSequence: sequence };
+}
+
+/** Record that a rollback directive was applied, so it can never be replayed. */
+export function recordDirectiveApplied(state: SlotState, issuedAt: string): SlotState {
+  if (
+    state.lastDirectiveIssuedAt !== undefined &&
+    Date.parse(issuedAt) <= Date.parse(state.lastDirectiveIssuedAt)
+  ) {
+    return state;
+  }
+  return { ...state, lastDirectiveIssuedAt: issuedAt };
 }
 
 /**

@@ -11,7 +11,7 @@ function stubUpdater(overrides?: Partial<ElectronUpdaterLike>): ElectronUpdaterL
     autoDownload: true,
     async checkForUpdates() {
       calls.push('check');
-      return { updateInfo: { version: '3.5.0' } };
+      return { isUpdateAvailable: true, updateInfo: { version: '3.5.0' } };
     },
     async downloadUpdate() {
       calls.push('download');
@@ -39,6 +39,27 @@ describe('electronUpdaterAdapter', () => {
     expect(await adapter.checkForBinaryUpdate()).toEqual({ available: false });
     const noVersion = electronUpdaterAdapter(stubUpdater({ checkForUpdates: async () => ({}) }));
     expect(await noVersion.checkForBinaryUpdate()).toEqual({ available: false });
+  });
+
+  it('is not fooled by updateInfo when isUpdateAvailable is false', async () => {
+    // electron-updater populates updateInfo on EVERY check — including "you
+    // already run the latest". Only isUpdateAvailable means an update exists.
+    const adapter = electronUpdaterAdapter(
+      stubUpdater({
+        checkForUpdates: async () => ({
+          isUpdateAvailable: false,
+          updateInfo: { version: '3.5.0' },
+        }),
+      }),
+    );
+    expect(await adapter.checkForBinaryUpdate()).toEqual({ available: false });
+  });
+
+  it('reports available without a version when updateInfo lacks one', async () => {
+    const adapter = electronUpdaterAdapter(
+      stubUpdater({ checkForUpdates: async () => ({ isUpdateAvailable: true }) }),
+    );
+    expect(await adapter.checkForBinaryUpdate()).toEqual({ available: true });
   });
 
   it('delegates download and quitAndInstall', async () => {
