@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Index Dashboard Reference</title>
+    <style>
+      :root {
+        --ink: #101936;
+        --muted: #75809b;
+        --soft: #f5f7ff;
+        --line: #dfe5f2;
+        --blue: #4d55f5;
+        --blue-2: #615bff;
+        --green: #30b96b;
+        --red: #ff4f55;
+        --orange: #ff8a2b;
+        --purple: #916bff;
+        --card: rgba(255, 255, 255, 0.9);
+        --shadow: 0 18px 55px rgba(48, 58, 94, 0.09);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-width: 1672px;
+        min-height: 941px;
+        background:
+          radial-gradient(circle at 86% 16%, rgba(232, 236, 252, 0.95), transparent 25%),
+          linear-gradient(90deg, #f8faff 0%, #fdfefe 66%, #f8faff 100%);
+        color: var(--ink);
+        font-family:
+          Inter,
+          "SF Pro Display",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        font-size: 12px;
+        letter-spacing: 0;
+      }
+
+      svg {
+        display: block;
+        width: 1em;
+        height: 1em;
+        stroke: currentColor;
+        stroke-width: 2;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      body > svg {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      .canvas {
+        width: 1672px;
+        height: 941px;
+        display: flex;
+        gap: 19px;
+        align-items: flex-start;
+      }
+
+      .desktop {
+        width: 1358px;
+        height: 941px;
+        display: grid;
+        grid-template-columns: 196px 1fr;
+        overflow: hidden;
+        border: 1px solid #d7deec;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.78);
+        box-shadow: 0 22px 80px rgba(35, 52, 89, 0.12);
+      }
+
+      .sidebar {
+        border-right: 1px solid #dce2ee;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(249, 251, 255, 0.92));
+        padding: 17px 14px;
+        position: relative;
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 7px 24px;
+      }
+
+      .brand {
+        font-size: 23px;
+        line-height: 1;
+        font-weight: 900;
+        letter-spacing: 6px;
+        color: #090b17;
+      }
+
+      .collapse {
+        color: #6f7890;
+        font-size: 18px;
+      }
+
+      .eyebrow {
+        color: #8992aa;
+        font-size: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        font-weight: 700;
+        margin: 0 7px 8px;
+      }
+
+      .workspace-picker {
+        height: 28px;
+        border: 1px solid #dfe5f1;
+        border-radius: 8px;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0 10px;
+        margin-bottom: 14px;
+        color: #17203c;
+        box-shadow: 0 6px 18px rgba(39, 53, 88, 0.04);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--blue);
+      }
+
+      .workspace-picker .chev {
+        margin-left: auto;
+        color: #8a93aa;
+        font-size: 13px;
+      }
+
+      .nav {
+        display: grid;
+        gap: 4px;
+      }
+
+      .nav-item,
+      .conversation,
+      .profile-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .nav-item {
+        height: 35px;
+        padding: 0 10px;
+        color: #34405e;
+        border-radius: 9px;
+        font-weight: 700;
+        position: relative;
+      }
+
+      .nav-item.active {
+        color: var(--blue);
+        background: linear-gradient(90deg, rgba(86, 91, 255, 0.11), rgba(86, 91, 255, 0.04));
+      }
+
+      .nav-item.active::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 5px;
+        width: 3px;
+        height: 25px;
+        border-radius: 5px;
+        background: var(--blue);
+      }
+
+      .nav-icon {
+        width: 16px;
+        height: 16px;
+        font-size: 16px;
+      }
+
+      .recent {
+        margin-top: 28px;
+      }
+
+      .conversation {
+        height: 29px;
+        color: #58647e;
+        font-size: 10px;
+        white-space: nowrap;
+      }
+
+      .conversation svg {
+        font-size: 12px;
+        color: #61708f;
+      }
+
+      .see-all {
+        margin-top: 11px;
+        color: #69738d;
+        font-size: 11px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .sidebar-bottom {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 101px;
+        border-top: 1px solid #e5e9f3;
+        padding: 18px 22px 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+      }
+
+      .avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: white;
+        font-size: 14px;
+        background: #31b848;
+      }
+
+      .person {
+        flex: 1;
+        padding-top: 2px;
+        min-width: 0;
+      }
+
+      .person b {
+        display: block;
+        font-size: 10px;
+        color: #111931;
+      }
+
+      .person span {
+        color: #69738d;
+        font-size: 10px;
+      }
+
+      .moon {
+        color: #62708e;
+        margin-top: 12px;
+        font-size: 15px;
+      }
+
+      .main {
+        padding: 19px 30px 18px 34px;
+        position: relative;
+      }
+
+      .topbar {
+        height: 50px;
+        display: flex;
+        align-items: flex-start;
+      }
+
+      .greeting h1 {
+        margin: 0 0 5px;
+        font-size: 17px;
+        line-height: 1.1;
+        color: #111932;
+        font-weight: 800;
+      }
+
+      .greeting p {
+        margin: 0;
+        color: #606a83;
+        font-size: 11px;
+      }
+
+      .bell {
+        margin-left: auto;
+        position: relative;
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        color: #19233f;
+        font-size: 18px;
+      }
+
+      .badge-dot {
+        position: absolute;
+        right: -1px;
+        top: -4px;
+        min-width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        background: #ef3e45;
+        color: white;
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .content-grid {
+        display: grid;
+        grid-template-columns: 782px 298px;
+        gap: 16px;
+        align-items: start;
+      }
+
+      .left-stack,
+      .right-stack {
+        display: grid;
+        gap: 13px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+      }
+
+      .card-header {
+        height: 40px;
+        display: flex;
+        align-items: center;
+        padding: 0 17px;
+        gap: 10px;
+        color: #14203b;
+        font-weight: 800;
+      }
+
+      .header-link {
+        margin-left: auto;
+        color: var(--blue);
+        font-size: 10px;
+        font-weight: 800;
+      }
+
+      .icon-circle {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: var(--blue);
+        background: rgba(80, 87, 255, 0.1);
+        font-size: 15px;
+        flex: 0 0 auto;
+      }
+
+      .intent-card {
+        height: 98px;
+      }
+
+      .intent-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 11px;
+        padding: 0 11px 8px;
+      }
+
+      .intent-pill {
+        height: 49px;
+        border: 1px solid #dfe5f2;
+        border-radius: 9px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 12px;
+        background: #fff;
+      }
+
+      .pill-icon {
+        width: 37px;
+        height: 37px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+      }
+
+      .violet-soft {
+        color: var(--blue);
+        background: #f0edff;
+      }
+
+      .green-soft {
+        color: #169a56;
+        background: #eefaf3;
+      }
+
+      .pink-soft {
+        color: #d833bb;
+        background: #fff0fb;
+      }
+
+      .intent-pill b {
+        display: block;
+        margin-bottom: 3px;
+        font-size: 10px;
+      }
+
+      .intent-pill span {
+        color: #777f96;
+        font-size: 9px;
+      }
+
+      .hero {
+        height: 294px;
+        border-color: rgba(94, 91, 255, 0.63);
+        box-shadow:
+          0 18px 55px rgba(75, 82, 150, 0.08),
+          inset 0 0 0 1px rgba(94, 91, 255, 0.08);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .hero::after {
+        content: "";
+        position: absolute;
+        right: -68px;
+        top: 12px;
+        width: 320px;
+        height: 210px;
+        border-radius: 50%;
+        background:
+          repeating-radial-gradient(ellipse at center, transparent 0 5px, rgba(92, 98, 180, 0.08) 6px 7px),
+          transparent;
+        opacity: 0.8;
+        transform: rotate(-24deg);
+      }
+
+      .hero-content {
+        position: relative;
+        z-index: 1;
+        padding: 19px 17px 12px;
+      }
+
+      .section-kicker {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--blue);
+        font-size: 15px;
+        font-weight: 850;
+        margin-bottom: 15px;
+      }
+
+      .hero-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 9px;
+      }
+
+      .folder {
+        width: 31px;
+        height: 31px;
+        border: 1px solid #dce3f4;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        color: var(--blue);
+        background: white;
+        font-size: 18px;
+      }
+
+      .hero-title h2 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1;
+      }
+
+      .hero-copy {
+        width: 570px;
+        margin: 0 0 12px;
+        color: #34405e;
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      .hero-lists {
+        border-top: 1px solid #e3e8f2;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0;
+        padding-top: 12px;
+      }
+
+      .mini-list {
+        padding: 0 18px 0 0;
+      }
+
+      .mini-list + .mini-list {
+        border-left: 1px solid #e4e9f3;
+        padding-left: 21px;
+      }
+
+      .mini-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 850;
+        margin-bottom: 9px;
+        color: #1d2744;
+      }
+
+      .mini-title svg {
+        color: var(--blue);
+        font-size: 14px;
+      }
+
+      .mini-title.warn svg {
+        color: var(--orange);
+      }
+
+      .mini-title.ok svg {
+        color: var(--green);
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 14px;
+        color: #24304d;
+        line-height: 1.85;
+        font-size: 10px;
+      }
+
+      .hero-actions {
+        display: grid;
+        grid-template-columns: 215px 1fr 1fr;
+        gap: 21px;
+        margin-top: 17px;
+      }
+
+      .btn {
+        height: 39px;
+        border: 1px solid #dde3f0;
+        border-radius: 8px;
+        background: #fff;
+        color: #25304e;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 10px;
+      }
+
+      .btn.primary {
+        color: white;
+        border: none;
+        background: linear-gradient(135deg, #4a48ec, #5c5dff);
+        box-shadow: 0 10px 18px rgba(75, 75, 240, 0.18);
+      }
+
+      .btn.outline-blue {
+        border-color: rgba(86, 91, 255, 0.65);
+        color: var(--blue);
+        background: #fff;
+      }
+
+      .btn.outline-green {
+        border-color: rgba(48, 185, 107, 0.75);
+        color: #28a763;
+        background: #fff;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 13px;
+      }
+
+      .detail-card {
+        height: 197px;
+        padding: 0 14px 12px;
+      }
+
+      .detail-head {
+        height: 46px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 850;
+      }
+
+      .detail-head .time {
+        margin-left: auto;
+        color: var(--blue);
+        font-size: 10px;
+      }
+
+      .prep-list,
+      .activity-list {
+        display: grid;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .prep-item {
+        display: grid;
+        grid-template-columns: 18px 1fr;
+        gap: 10px;
+        align-items: start;
+      }
+
+      .prep-item .state-icon {
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+      }
+
+      .prep-item b {
+        display: block;
+        font-size: 10px;
+        margin-bottom: 2px;
+      }
+
+      .prep-item span,
+      .build-table td,
+      .activity-item span {
+        color: #66718b;
+        font-size: 9px;
+      }
+
+      .build-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: -3px;
+      }
+
+      .build-table td {
+        border-bottom: 1px solid #e4e9f3;
+        padding: 8px 0;
+      }
+
+      .build-table tr:last-child td {
+        border-bottom: none;
+      }
+
+      .build-table .label {
+        width: 47%;
+        color: #38435f;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .build-table .risk {
+        color: var(--red);
+        font-weight: 700;
+      }
+
+      .short-card {
+        height: 113px;
+        padding: 0 14px 11px;
+      }
+
+      .short-card .detail-head {
+        height: 35px;
+      }
+
+      .focus-row {
+        height: 23px;
+        display: grid;
+        grid-template-columns: 19px 1fr 54px;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .index-num {
+        width: 17px;
+        height: 17px;
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+        color: var(--blue);
+        background: #eef0ff;
+        font-weight: 850;
+        font-size: 10px;
+      }
+
+      .priority {
+        justify-self: end;
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .priority.high {
+        color: #f25b65;
+        background: #ffecec;
+      }
+
+      .priority.medium {
+        color: #e58520;
+        background: #fff2e4;
+      }
+
+      .activity-item {
+        display: grid;
+        grid-template-columns: 14px 1fr 36px;
+        align-items: center;
+        gap: 8px;
+        height: 16px;
+      }
+
+      .activity-item b {
+        font-size: 9px;
+        font-weight: 650;
+      }
+
+      .activity-item .age {
+        justify-self: end;
+        color: #8b94aa;
+      }
+
+      .composer {
+        height: 97px;
+        border-color: rgba(86, 91, 255, 0.65);
+        padding: 15px 16px 13px;
+        display: grid;
+        grid-template-columns: 24px 1fr 24px 32px;
+        grid-template-rows: 34px 31px;
+        column-gap: 12px;
+        align-items: center;
+      }
+
+      .composer-icon {
+        color: var(--blue);
+        font-size: 18px;
+      }
+
+      .composer-placeholder {
+        color: #9ba4b8;
+        font-size: 15px;
+      }
+
+      .composer .mic {
+        color: #65708a;
+        font-size: 20px;
+      }
+
+      .send {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--blue);
+        color: white;
+        display: grid;
+        place-items: center;
+        font-size: 16px;
+      }
+
+      .quick-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 12px;
+      }
+
+      .chip {
+        height: 31px;
+        min-width: 111px;
+        border: none;
+        border-radius: 9px;
+        color: #5e6880;
+        background: #f2f4fa;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        font-size: 10px;
+      }
+
+      .timeline {
+        height: 298px;
+        padding: 0 13px 13px;
+      }
+
+      .rail-title {
+        height: 46px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 850;
+      }
+
+      .rail-title .select {
+        margin-left: auto;
+        color: #65708a;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
+      .timeline-list {
+        position: relative;
+        padding-left: 0;
+      }
+
+      .timeline-list::before {
+        content: "";
+        position: absolute;
+        left: 1px;
+        top: 10px;
+        bottom: 16px;
+        width: 1px;
+        background: #d9dfec;
+      }
+
+      .timeline-item {
+        display: grid;
+        grid-template-columns: 48px 34px 1fr;
+        gap: 10px;
+        align-items: center;
+        height: 49px;
+        position: relative;
+      }
+
+      .timeline-item::before {
+        content: "";
+        position: absolute;
+        left: -3px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        border: 2px solid currentColor;
+        background: #fff;
+      }
+
+      .timeline-item .time {
+        color: #293553;
+        font-size: 9px;
+        margin-left: 6px;
+      }
+
+      .timeline-item .time-icon {
+        width: 31px;
+        height: 31px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: #f2f0ff;
+        color: var(--blue);
+      }
+
+      .timeline-item b {
+        display: block;
+        font-size: 10px;
+        margin-bottom: 3px;
+      }
+
+      .timeline-item span {
+        color: #7a849b;
+        font-size: 9px;
+      }
+
+      .timeline-item.active {
+        height: 44px;
+        margin: 3px 0;
+        color: var(--green);
+      }
+
+      .timeline-item.active .event {
+        height: 39px;
+        border-radius: 8px;
+        padding: 7px 9px;
+        background: linear-gradient(90deg, rgba(48, 185, 107, 0.16), rgba(48, 185, 107, 0.09));
+      }
+
+      .timeline-item.active .time-icon {
+        background: #e9f9ef;
+        color: var(--green);
+      }
+
+      .rail-card {
+        padding: 0 13px 12px;
+      }
+
+      .attention {
+        height: 146px;
+      }
+
+      .attention .rail-title {
+        height: 38px;
+      }
+
+      .attention-badge {
+        margin-left: auto;
+        color: var(--red);
+        background: #ffe9eb;
+        padding: 7px 13px;
+        border-radius: 8px;
+        font-weight: 850;
+      }
+
+      .risk-row {
+        height: 26px;
+        display: grid;
+        grid-template-columns: 1fr 55px;
+        align-items: center;
+        font-size: 10px;
+        color: #424d67;
+      }
+
+      .risk-row span {
+        justify-self: end;
+        font-weight: 750;
+      }
+
+      .risk-row .red {
+        color: var(--red);
+      }
+
+      .risk-row .orange {
+        color: var(--orange);
+      }
+
+      .view-link {
+        margin-top: 5px;
+        color: #515c77;
+        font-size: 10px;
+      }
+
+      .momentum {
+        height: 158px;
+      }
+
+      .momentum-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-bottom: 9px;
+      }
+
+      .metric {
+        height: 70px;
+        border: 1px solid #dfe5f2;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        color: #19233f;
+      }
+
+      .metric svg {
+        color: var(--blue);
+        font-size: 16px;
+        margin-bottom: 4px;
+      }
+
+      .metric.ok svg {
+        color: var(--green);
+      }
+
+      .metric.bad svg {
+        color: var(--red);
+      }
+
+      .metric b {
+        display: block;
+        font-size: 14px;
+      }
+
+      .metric span {
+        color: #6d7790;
+        font-size: 8px;
+      }
+
+      .progress {
+        height: 3px;
+        border-radius: 8px;
+        background: #e7ebf5;
+        overflow: hidden;
+      }
+
+      .progress i {
+        display: block;
+        width: 63%;
+        height: 100%;
+        background: var(--green);
+      }
+
+      .momentum-foot {
+        margin-top: 8px;
+        color: #68728b;
+        font-size: 9px;
+      }
+
+      .phone-wrap {
+        width: 295px;
+        height: 841px;
+        margin-top: 49px;
+        border-radius: 22px;
+        border: 1px solid #dce2ed;
+        background: linear-gradient(180deg, #fbfcff, #f5f7fd);
+        box-shadow: 0 24px 70px rgba(41, 53, 86, 0.14);
+        padding: 9px 10px;
+      }
+
+      .phone {
+        height: 100%;
+        border-radius: 17px;
+        overflow: hidden;
+        background: #fbfcff;
+        border: 1px solid #eef1f7;
+        position: relative;
+      }
+
+      .statusbar {
+        height: 30px;
+        display: flex;
+        align-items: center;
+        padding: 0 22px;
+        color: #050812;
+        font-size: 11px;
+        font-weight: 850;
+      }
+
+      .phone-signals {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+      }
+
+      .phone-header {
+        height: 58px;
+        display: grid;
+        grid-template-columns: 30px 1fr 30px;
+        align-items: center;
+        padding: 0 12px;
+        border-bottom: 1px solid #e5e9f3;
+      }
+
+      .phone-header .brand {
+        justify-self: center;
+        font-size: 14px;
+        letter-spacing: 5px;
+      }
+
+      .phone-content {
+        height: 696px;
+        overflow: hidden;
+        padding: 10px 8px 74px;
+        display: grid;
+        gap: 8px;
+      }
+
+      .phone-card {
+        border: 1px solid #e0e6f2;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 9px 25px rgba(39, 53, 88, 0.06);
+      }
+
+      .phone-hero {
+        height: 184px;
+        padding: 11px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .phone-hero::after {
+        content: "";
+        position: absolute;
+        right: -34px;
+        top: 37px;
+        width: 140px;
+        height: 130px;
+        border-radius: 50%;
+        background: repeating-radial-gradient(circle at center, transparent 0 4px, rgba(92, 98, 180, 0.1) 5px 6px);
+        transform: rotate(-24deg);
+      }
+
+      .phone-kicker {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--blue);
+        font-weight: 850;
+        margin-bottom: 12px;
+      }
+
+      .phone-hero .hero-title h2 {
+        font-size: 12px;
+      }
+
+      .phone-hero p {
+        position: relative;
+        z-index: 1;
+        color: #4e5a75;
+        line-height: 1.45;
+        margin: 7px 0 12px;
+        width: 170px;
+        font-size: 10px;
+      }
+
+      .phone-actions {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: 67px 67px 67px;
+        gap: 10px;
+      }
+
+      .phone-btn {
+        height: 28px;
+        border: 1px solid #e0e6f2;
+        border-radius: 6px;
+        background: #fff;
+        color: var(--blue);
+        display: grid;
+        place-items: center;
+      }
+
+      .phone-btn.primary {
+        color: white;
+        border: none;
+        background: linear-gradient(135deg, #4a48ec, #5c5dff);
+      }
+
+      .phone-section {
+        padding: 9px;
+      }
+
+      .phone-section-head {
+        height: 20px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 850;
+        font-size: 10px;
+      }
+
+      .phone-section-head .manage,
+      .phone-section-head .starts {
+        margin-left: auto;
+        color: var(--blue);
+        font-size: 8px;
+      }
+
+      .phone-intents {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .phone-intents .mini-intent {
+        height: 30px;
+        border: 1px solid #e3e8f3;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+      }
+
+      .phone-prep {
+        height: 188px;
+      }
+
+      .phone-prep .prep-list {
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .phone-prep .prep-item {
+        grid-template-columns: 17px 1fr;
+        gap: 8px;
+      }
+
+      .phone-prep .prep-item b {
+        font-size: 9px;
+      }
+
+      .phone-prep .prep-item span {
+        font-size: 8px;
+      }
+
+      .phone-prep .btn {
+        height: 29px;
+        margin-top: 7px;
+        font-size: 9px;
+      }
+
+      .phone-build {
+        height: 68px;
+      }
+
+      .build-row {
+        height: 35px;
+        display: grid;
+        grid-template-columns: 1fr 12px;
+        align-items: center;
+        color: #5f6a82;
+        font-size: 8px;
+      }
+
+      .phone-focus {
+        height: 101px;
+      }
+
+      .phone-focus .focus-row {
+        grid-template-columns: 18px 1fr 42px;
+        height: 22px;
+        font-size: 8px;
+      }
+
+      .phone-focus .priority {
+        padding: 4px 6px;
+        font-size: 7px;
+      }
+
+      .phone-timeline {
+        height: 112px;
+        overflow: hidden;
+      }
+
+      .phone-timeline .timeline-item {
+        grid-template-columns: 46px 27px 1fr;
+        height: 39px;
+        gap: 7px;
+      }
+
+      .phone-timeline .timeline-item .time-icon {
+        width: 28px;
+        height: 28px;
+      }
+
+      .phone-timeline .timeline-item b {
+        font-size: 8px;
+      }
+
+      .phone-timeline .timeline-item span {
+        font-size: 7px;
+      }
+
+      .phone-tabbar {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 58px;
+        border-top: 1px solid #e2e7f2;
+        background: rgba(255, 255, 255, 0.97);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: center;
+      }
+
+      .tab {
+        color: #6d7790;
+        display: grid;
+        place-items: center;
+        gap: 4px;
+        font-size: 8px;
+      }
+
+      .tab svg {
+        font-size: 15px;
+      }
+
+      .tab.active {
+        color: var(--blue);
+        font-weight: 800;
+      }
+
+      .tab-avatar {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #31b848;
+        color: white;
+        display: grid;
+        place-items: center;
+        font-size: 8px;
+        font-weight: 850;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" focusable="false">
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" /></symbol>
+      <symbol id="i-task" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8" /><path d="M8 17h6" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><path d="M12 7V3" /><path d="M17 12h4" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.9 6.6 19.8l1-6.1-4.4-4.3 6.1-.9z" /></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" /><path d="m14 4-4 16" /></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" /></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M13 2 9 10l-7 3 7 3 4 8 4-8 7-3-7-3z" /><path d="m5 3 1 3 3 1-3 1-1 3-1-3-3-1 3-1z" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" /></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4" /><path d="M8 3v4" /><path d="M3 11h18" /></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h8l-1 8 11-14h-8z" /></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2z" /><path d="M12 9v5" /><path d="M12 18h.01" /></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8" /><path d="M15 7h6v6" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-8 0v2" /><circle cx="12" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><path d="M12 19v3" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z" /><path d="M22 2 11 13" /></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></symbol>
+    </svg>
+
+    <main class="canvas">
+      <section class="desktop" aria-label="Desktop Index dashboard">
+        <aside class="sidebar">
+          <div class="brand-row">
+            <div class="brand">INDEX</div>
+            <div class="collapse">⌘</div>
+          </div>
+          <div class="eyebrow">Current Workspace</div>
+          <div class="workspace-picker"><i class="dot"></i><span>Index</span><span class="chev">⌄</span></div>
+          <nav class="nav">
+            <div class="nav-item active"><svg class="nav-icon"><use href="#i-home" /></svg>Home</div>
+            <div class="nav-item"><svg class="nav-icon"><use href="#i-task" /></svg>Tasks</div>
+            <div class="nav-item"><svg class="nav-icon"><use href="#i-bell" /></svg>Reminders</div>
+            <div class="nav-item"><svg class="nav-icon"><use href="#i-note" /></svg>Notes</div>
+            <div class="nav-item"><svg class="nav-icon"><use href="#i-grid" /></svg>Workspaces</div>
+          </nav>
+          <div class="recent">
+            <div class="eyebrow">Recent Conversations</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Dashboard personalization plan</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Mobile fixes & responsive issues</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Stand-up brief for today</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Daily focus & priorities</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Reminder UI on small devices</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>Add chip entity chat</div>
+            <div class="conversation"><svg><use href="#i-chat" /></svg>MVP demo preparation</div>
+            <div class="see-all">See all conversations <span>→</span></div>
+          </div>
+          <div class="sidebar-bottom">
+            <div class="avatar">JV</div>
+            <div class="person"><b>Jithin Vijayan</b><span>Personal</span></div>
+            <span class="chev">⌄</span>
+            <svg class="moon"><use href="#i-clock" /></svg>
+          </div>
+        </aside>
+
+        <section class="main">
+          <header class="topbar">
+            <div class="greeting">
+              <h1>Good afternoon, Jithin 👋</h1>
+              <p>Let’s ship the dashboard and own your 4:00 PM stand-up.</p>
+            </div>
+            <div class="bell"><svg><use href="#i-bell" /></svg><span class="badge-dot">2</span></div>
+          </header>
+
+          <div class="content-grid">
+            <div class="left-stack">
+              <section class="card intent-card">
+                <div class="card-header"><svg class="icon-circle"><use href="#i-target" /></svg>Today’s intent <span class="header-link">Manage intent</span></div>
+                <div class="intent-row">
+                  <div class="intent-pill"><span class="pill-icon violet-soft"><svg><use href="#i-star" /></svg></span><div><b>Attend stand-up confidently</b><span>Be clear and concise</span></div></div>
+                  <div class="intent-pill"><span class="pill-icon green-soft"><svg><use href="#i-code" /></svg></span><div><b>Build software</b><span>Ship with quality</span></div></div>
+                  <div class="intent-pill"><span class="pill-icon pink-soft"><svg><use href="#i-phone" /></svg></span><div><b>Ship mobile fixes</b><span>Improve on all devices</span></div></div>
+                  <div class="intent-pill"><span class="pill-icon green-soft"><svg><use href="#i-heart" /></svg></span><div><b>Keep momentum this week</b><span>Stay focused and progress</span></div></div>
+                </div>
+              </section>
+
+              <section class="card hero">
+                <div class="hero-content">
+                  <div class="section-kicker"><svg><use href="#i-spark" /></svg>Continue from here</div>
+                  <div class="hero-title"><span class="folder"><svg><use href="#i-folder" /></svg></span><h2>Index</h2></div>
+                  <p class="hero-copy">You were last working on dashboard personalization and mobile fixes.<br />Today you are optimizing for shipping the dashboard and being ready for the 4:00 PM stand-up.</p>
+                  <div class="hero-lists">
+                    <div class="mini-list">
+                      <div class="mini-title"><svg><use href="#i-clock" /></svg>Where you stopped</div>
+                      <ul>
+                        <li>Dashboard personalization logic</li>
+                        <li>AI-generated daily focus</li>
+                        <li>Notification screen width fix</li>
+                      </ul>
+                    </div>
+                    <div class="mini-list">
+                      <div class="mini-title warn"><svg><use href="#i-alert" /></svg>Why it matters today</div>
+                      <ul>
+                        <li>Stand-up update at 4:00 PM</li>
+                        <li>Demo readiness depends on fixes</li>
+                        <li>Momentum builds with focused progress</li>
+                      </ul>
+                    </div>
+                    <div class="mini-list">
+                      <div class="mini-title ok"><svg><use href="#i-trend" /></svg>Best next move</div>
+                      <ul>
+                        <li>Resolve mobile layout bugs</li>
+                        <li>Re-test reminder flow on small devices</li>
+                        <li>Prepare stand-up update</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <div class="hero-actions">
+                    <div class="btn primary"><svg><use href="#i-play" /></svg>Continue dashboard work</div>
+                    <div class="btn"><svg><use href="#i-calendar" /></svg>Prepare stand-up update</div>
+                    <div class="btn"><svg><use href="#i-bolt" /></svg>Plan next build step</div>
+                  </div>
+                </div>
+              </section>
+
+              <div class="two-col">
+                <section class="card detail-card">
+                  <div class="detail-head"><span class="icon-circle"><svg><use href="#i-target" /></svg></span>Stand-up prep <span class="time">Starts in 2h 10m</span></div>
+                  <div class="prep-list">
+                    <div class="prep-item"><span class="state-icon" style="color:var(--green);border:1px solid var(--green)"><svg><use href="#i-check" /></svg></span><div><b>Yesterday</b><span>Finished notification screen correction</span></div></div>
+                    <div class="prep-item"><span class="state-icon" style="color:#347dff;border:1px solid #347dff"><svg><use href="#i-clock" /></svg></span><div><b>Today</b><span>Fix mobile width issues and re-test reminders</span></div></div>
+                    <div class="prep-item"><span class="state-icon" style="color:var(--red)"><svg><use href="#i-alert" /></svg></span><div><b>Blockers</b><span>Reminder UI still missing on small devices</span></div></div>
+                  </div>
+                  <div class="btn outline-blue"><svg><use href="#i-note" /></svg>Open stand-up brief</div>
+                </section>
+
+                <section class="card detail-card">
+                  <div class="detail-head"><span class="icon-circle green-soft"><svg><use href="#i-code" /></svg></span>Build software</div>
+                  <table class="build-table">
+                    <tr><td class="label"><svg><use href="#i-folder" /></svg>Current milestone</td><td>Dashboard personalization</td></tr>
+                    <tr><td class="label"><svg><use href="#i-folder" /></svg>Current focus</td><td>Responsive fixes and daily focus logic</td></tr>
+                    <tr><td class="label"><svg><use href="#i-folder" /></svg>Next implementation step</td><td>Resolve mobile layout bugs and finalize reminder flow</td></tr>
+                    <tr><td class="label"><svg style="color:var(--red)"><use href="#i-alert" /></svg>Risk</td><td class="risk">Overdue UI bugs may delay demo readiness</td></tr>
+                  </table>
+                  <div class="btn outline-green"><svg><use href="#i-note" /></svg>Open implementation plan</div>
+                </section>
+              </div>
+
+              <div class="two-col">
+                <section class="card short-card">
+                  <div class="detail-head"><span class="icon-circle"><svg><use href="#i-target" /></svg></span>Today’s focus</div>
+                  <div class="focus-row"><span class="index-num">1</span><span>Fix mobile screen width issues</span><span class="priority high">High</span></div>
+                  <div class="focus-row"><span class="index-num">2</span><span>Resolve missing Reminder UI</span><span class="priority high">High</span></div>
+                  <div class="focus-row"><span class="index-num">3</span><span>Prepare stand-up update</span><span class="priority medium">Medium</span></div>
+                </section>
+                <section class="card short-card">
+                  <div class="detail-head"><span class="icon-circle"><svg><use href="#i-bolt" /></svg></span>Recent activity</div>
+                  <div class="activity-list">
+                    <div class="activity-item"><svg style="color:var(--green)"><use href="#i-check" /></svg><b>Completed Notification screen correction</b><span class="age">2h ago</span></div>
+                    <div class="activity-item"><svg style="color:var(--green)"><use href="#i-check" /></svg><b>Created Fix mobile width issues task</b><span class="age">3h ago</span></div>
+                    <div class="activity-item"><svg style="color:var(--green)"><use href="#i-check" /></svg><b>Completed Remove payment method option</b><span class="age">5h ago</span></div>
+                    <div class="activity-item"><svg style="color:var(--green)"><use href="#i-check" /></svg><b>Created Reminder UI missing task</b><span class="age">1d ago</span></div>
+                    <div class="activity-item"><svg style="color:var(--green)"><use href="#i-check" /></svg><b>Created Add chip entity chat task</b><span class="age">1d ago</span></div>
+                  </div>
+                </section>
+              </div>
+
+              <section class="card composer">
+                <svg class="composer-icon"><use href="#i-spark" /></svg>
+                <div class="composer-placeholder">Ask Index to prepare my stand-up and plan the next build step...</div>
+                <svg class="mic"><use href="#i-mic" /></svg>
+                <div class="send"><svg><use href="#i-send" /></svg></div>
+                <div class="quick-actions">
+                  <button class="chip"><svg><use href="#i-calendar" /></svg>Add task</button>
+                  <button class="chip"><svg><use href="#i-bell" /></svg>Set reminder</button>
+                  <button class="chip"><svg><use href="#i-note" /></svg>Capture note</button>
+                  <button class="chip"><svg><use href="#i-spark" /></svg>Brainstorm idea</button>
+                </div>
+              </section>
+            </div>
+
+            <div class="right-stack">
+              <section class="card timeline">
+                <div class="rail-title"><svg class="icon-circle"><use href="#i-calendar" /></svg>Timeline / agenda <span class="select">Today⌄</span></div>
+                <div class="timeline-list">
+                  <div class="timeline-item" style="color:#6f7890"><span class="time">10:00 AM</span><span class="time-icon"><svg><use href="#i-calendar" /></svg></span><div><b>Focus block</b><span>Deep work on mobile fixes</span></div></div>
+                  <div class="timeline-item" style="color:#6f7890"><span class="time">11:30 AM</span><span class="time-icon"><svg><use href="#i-note" /></svg></span><div><b>Review mobile fixes</b><span>Re-test and validate flows</span></div></div>
+                  <div class="timeline-item active"><span class="time">4:00 PM</span><span class="time-icon"><svg><use href="#i-users" /></svg></span><div class="event"><b>Team stand-up</b><span>Share progress & blockers</span></div></div>
+                  <div class="timeline-item" style="color:var(--orange)"><span class="time">4:30 PM</span><span class="time-icon" style="background:#fff3e8;color:var(--orange)"><svg><use href="#i-calendar" /></svg></span><div><b>Demo prep</b><span>Finalize flows & talking points</span></div></div>
+                  <div class="timeline-item" style="color:#6f7890"><span class="time">6:00 PM</span><span class="time-icon" style="background:#eef3fa;color:#64708a"><svg><use href="#i-check" /></svg></span><div><b>Wrap up & plan tomorrow</b><span>Close the day strong</span></div></div>
+                </div>
+              </section>
+
+              <section class="card rail-card attention">
+                <div class="rail-title"><svg style="color:var(--red);font-size:19px"><use href="#i-alert" /></svg>Needs attention <span class="attention-badge">3</span></div>
+                <div class="risk-row"><b>Mobile screen width issues</b><span class="red">Overdue</span></div>
+                <div class="risk-row"><b>Missing Reminder UI</b><span class="red">Overdue</span></div>
+                <div class="risk-row"><b>Test dashboard on small devices</b><span class="orange">Due today</span></div>
+                <div class="view-link">View all risks →</div>
+              </section>
+
+              <section class="card rail-card momentum">
+                <div class="rail-title"><svg class="icon-circle"><use href="#i-trend" /></svg>Momentum <span class="select">This week⌄</span></div>
+                <div class="momentum-grid">
+                  <div class="metric ok"><div><svg><use href="#i-check" /></svg><b>82%</b><span>Tasks done</span></div></div>
+                  <div class="metric bad"><div><svg><use href="#i-alert" /></svg><b>3</b><span>Overdue</span></div></div>
+                  <div class="metric"><div><svg><use href="#i-chat" /></svg><b>12</b><span>Active threads</span></div></div>
+                  <div class="metric"><div><svg><use href="#i-trend" /></svg><b>7</b><span>Day streak</span></div></div>
+                </div>
+                <div class="progress"><i></i></div>
+                <div class="momentum-foot">Great momentum! Keep it going. 🚀</div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="phone-wrap" aria-label="Mobile Index dashboard">
+        <div class="phone">
+          <div class="statusbar"><span>9:41</span><span class="phone-signals">⌁ ≋ ▰</span></div>
+          <div class="phone-header">
+            <svg style="font-size:18px;color:#5f6a82"><use href="#i-menu" /></svg>
+            <div class="brand">INDEX</div>
+            <div class="bell"><svg><use href="#i-bell" /></svg><span class="badge-dot">2</span></div>
+          </div>
+          <div class="phone-content">
+            <section class="phone-card phone-hero">
+              <div class="phone-kicker"><svg><use href="#i-spark" /></svg>Continue from here</div>
+              <div class="hero-title"><span class="folder"><svg><use href="#i-folder" /></svg></span><h2>Index</h2></div>
+              <p>You were last working on dashboard personalization and mobile fixes. Today you are optimizing for shipping the dashboard and being ready for the 4:00 PM stand-up.</p>
+              <div class="phone-actions">
+                <div class="phone-btn primary"><svg><use href="#i-play" /></svg></div>
+                <div class="phone-btn"><svg><use href="#i-calendar" /></svg></div>
+                <div class="phone-btn"><svg><use href="#i-bolt" /></svg></div>
+              </div>
+            </section>
+
+            <section class="phone-card phone-section">
+              <div class="phone-section-head"><svg style="color:var(--blue)"><use href="#i-target" /></svg>Today’s intent <span class="manage">Manage</span></div>
+              <div class="phone-intents">
+                <div class="mini-intent violet-soft"><svg><use href="#i-star" /></svg></div>
+                <div class="mini-intent green-soft"><svg><use href="#i-code" /></svg></div>
+                <div class="mini-intent pink-soft"><svg><use href="#i-phone" /></svg></div>
+                <div class="mini-intent" style="color:#d8338b;background:#fff3fb"><svg><use href="#i-heart" /></svg></div>
+              </div>
+            </section>
+
+            <section class="phone-card phone-section phone-prep">
+              <div class="phone-section-head"><span class="icon-circle"><svg><use href="#i-target" /></svg></span>Stand-up prep <span class="starts">Starts in 2h 10m</span></div>
+              <div class="prep-list">
+                <div class="prep-item"><span class="state-icon" style="color:var(--green);border:1px solid var(--green)"><svg><use href="#i-check" /></svg></span><div><b>Yesterday</b><span>Finished notification screen correction</span></div></div>
+                <div class="prep-item"><span class="state-icon" style="color:#347dff;border:1px solid #347dff"><svg><use href="#i-clock" /></svg></span><div><b>Today</b><span>Fix mobile width issues and re-test reminders</span></div></div>
+                <div class="prep-item"><span class="state-icon" style="color:var(--red);border:1px solid var(--red)"><svg><use href="#i-alert" /></svg></span><div><b>Blockers</b><span>Reminder UI still missing on small devices</span></div></div>
+              </div>
+              <div class="btn outline-blue"><svg><use href="#i-note" /></svg>Open stand-up brief</div>
+            </section>
+
+            <section class="phone-card phone-section phone-build">
+              <div class="phone-section-head"><svg style="color:var(--green)"><use href="#i-code" /></svg>Build software</div>
+              <div class="build-row"><span><b>Dashboard personalization</b><br />Responsive fixes and daily focus logic</span><span>›</span></div>
+            </section>
+
+            <section class="phone-card phone-section phone-focus">
+              <div class="phone-section-head"><svg style="color:var(--blue)"><use href="#i-target" /></svg>Today’s focus</div>
+              <div class="focus-row"><span class="index-num">1</span><span>Fix mobile screen width issues</span><span class="priority high">High</span></div>
+              <div class="focus-row"><span class="index-num">2</span><span>Resolve missing Reminder UI</span><span class="priority high">High</span></div>
+              <div class="focus-row"><span class="index-num">3</span><span>Prepare stand-up update</span><span class="priority medium">Medium</span></div>
+            </section>
+
+            <section class="phone-card phone-section phone-timeline">
+              <div class="phone-section-head"><svg style="color:var(--blue)"><use href="#i-calendar" /></svg>Timeline / agenda <span class="manage">Today⌄</span></div>
+              <div class="timeline-list">
+                <div class="timeline-item" style="color:#6f7890"><span class="time">10:00 AM</span><span class="time-icon"><svg><use href="#i-calendar" /></svg></span><div><b>Focus block</b><span>Deep work on mobile fixes</span></div></div>
+                <div class="timeline-item active"><span class="time">4:00 PM</span><span class="time-icon"><svg><use href="#i-users" /></svg></span><div class="event"><b>Team stand-up</b><span>Share progress & blockers</span></div></div>
+              </div>
+            </section>
+          </div>
+          <nav class="phone-tabbar">
+            <div class="tab active"><svg><use href="#i-home" /></svg>Home</div>
+            <div class="tab"><svg><use href="#i-task" /></svg>Tasks</div>
+            <div class="tab"><svg><use href="#i-note" /></svg>Notes</div>
+            <div class="tab"><svg><use href="#i-grid" /></svg>Workspaces</div>
+            <div class="tab"><span class="tab-avatar">JV</span>Profile</div>
+          </nav>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

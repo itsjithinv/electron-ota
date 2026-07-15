@@ -17,6 +17,6 @@
   "devDependencies": {
     "@electron-ota/electron": "workspace:*",
     "electron": "^33.2.0",
-    "electron-ota": "workspace:*"
+    "@electron-ota/cli": "workspace:*"
   }
 }

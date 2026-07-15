@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm whoami *)",
+      "Bash(pnpm publish *)",
+      "Bash(npm view *)",
+      "Bash(pnpm install *)",
+      "Bash(pnpm format:check)",
+      "Bash(pnpm lint *)",
+      "Bash(npx prettier *)"
+    ]
+  }
+}
