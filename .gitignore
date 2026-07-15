@@ -13,3 +13,5 @@ coverage/
 
 # local npm registry data (pnpm registry:local)
 .verdaccio/
+# Added by code-review-graph
+.code-review-graph/

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import type { ElectronOtaUpdater } from '@electron-ota/electron';
-import { runInit, runRollback, runUpdate, type CliContext } from 'electron-ota';
+import { runInit, runRollback, runUpdate, type CliContext } from '@electron-ota/cli';
 
 import { Harness, readEvents, waitFor } from '../helpers/harness';
 import { rendererFiles } from '../helpers/publish';

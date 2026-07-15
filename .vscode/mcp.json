@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "code-review-graph": {
+      "command": "/Users/jithinvijayan/.pyenv/versions/3.13.1/bin/python3.13",
+      "args": [
+        "-m",
+        "code_review_graph",
+        "serve"
+      ],
+      "cwd": "/Users/jithinvijayan/Personal/Work/electron-ota",
+      "type": "stdio"
+    }
+  }
+}

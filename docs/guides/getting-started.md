@@ -82,10 +82,10 @@ pnpm registry:local     # starts Verdaccio on http://localhost:4873 — leave th
 In a second terminal, from the same clone:
 
 ```sh
-pnpm publish:local      # publishes @electron-ota/* + electron-ota to it
+pnpm publish:local      # publishes @electron-ota/* to it
 ```
 
-Browse `http://localhost:4873` to confirm `electron-ota`, `@electron-ota/core`,
+Browse `http://localhost:4873` to confirm `@electron-ota/cli`, `@electron-ota/core`,
 and `@electron-ota/electron` are listed. You won't touch this clone again —
 from here on you work in your own app directory, anywhere on disk.
 
@@ -192,26 +192,26 @@ and in CI).
 
 ```sh
 npm install @electron-ota/electron
-npm install -D electron-ota
+npm install -D @electron-ota/cli
 ```
 
 </td><td>
 
 ```sh
 yarn add @electron-ota/electron
-yarn add -D electron-ota
+yarn add -D @electron-ota/cli
 ```
 
 </td><td>
 
 ```sh
 pnpm add @electron-ota/electron
-pnpm add -D electron-ota
+pnpm add -D @electron-ota/cli
 ```
 
 </td></tr></table>
 
-`electron-ota` installs a `electron-ota` binary in `node_modules/.bin` — run
+`@electron-ota/cli` installs an `electron-ota` binary in `node_modules/.bin` — run
 it with `npx electron-ota` (npm), `yarn electron-ota`, or
 `pnpm exec electron-ota`.
 

@@ -4,3 +4,21 @@ dist
 coverage
 pnpm-lock.yaml
 CHANGELOG.md
+
+# AI-assistant tooling / scaffolding (generated config + docs, not source)
+.claude/
+.cursor/
+.gemini/
+.kiro/
+.qoder/
+.vscode/
+.github/code-review-graph.instruction.md
+.mcp.json
+.opencode.json
+.cursorrules
+.windsurfrules
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+QODER.md
+docs/index-dashboard-reference.html

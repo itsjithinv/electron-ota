@@ -4,7 +4,7 @@
 
 `electron-ota` is an open-source over-the-air update system for Electron renderer bundles — think Expo Updates, but for Electron. Ship UI fixes in minutes through a signed, health-checked, auto-rolling-back OTA channel, and fall back to full binary updates (via your existing `electron-updater` setup) only when the Electron shell itself changes.
 
-**Status: pre-alpha, under active development.** The protocol and APIs are not stable yet, and the packages are **not published to npm** — everything runs from this repo (which is also how you test the whole system locally).
+**Status: early release, under active development.** The protocol and APIs are not stable yet, but the packages are **published to npm** under the [`@electron-ota`](https://www.npmjs.com/org/electron-ota) scope: [`@electron-ota/cli`](https://www.npmjs.com/package/@electron-ota/cli), [`@electron-ota/electron`](https://www.npmjs.com/package/@electron-ota/electron), [`@electron-ota/core`](https://www.npmjs.com/package/@electron-ota/core), and [`@electron-ota/server-contract`](https://www.npmjs.com/package/@electron-ota/server-contract). You can also run everything from this repo, which is how you test the whole system locally.
 
 ## New here? Start with the tutorial
 
@@ -87,9 +87,9 @@ registry with npmjs proxying:
 
 ```sh
 pnpm registry:local     # Verdaccio on http://localhost:4873
-pnpm publish:local      # publish @electron-ota/* + electron-ota to it
+pnpm publish:local      # publish @electron-ota/* to it
 # in any app on your machine:
-npm install --registry http://localhost:4873 @electron-ota/electron electron-ota
+npm install --registry http://localhost:4873 @electron-ota/electron @electron-ota/cli
 ```
 
 ## License

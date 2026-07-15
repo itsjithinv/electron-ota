@@ -3,6 +3,30 @@
   "version": "0.1.0",
   "description": "Shared API types and schemas for the electron-ota device and management planes",
   "license": "MIT",
+  "author": "Jithin Vijayan",
+  "homepage": "https://github.com/itsjithinv/electron-ota/tree/main/packages/server-contract#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itsjithinv/electron-ota.git",
+    "directory": "packages/server-contract"
+  },
+  "bugs": {
+    "url": "https://github.com/itsjithinv/electron-ota/issues"
+  },
+  "keywords": [
+    "electron",
+    "electron-ota",
+    "ota",
+    "over-the-air",
+    "updates",
+    "api",
+    "contract",
+    "zod",
+    "types"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -23,7 +47,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "prepublishOnly": "tsup"
   },
   "dependencies": {
     "@electron-ota/core": "workspace:*",
