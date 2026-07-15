@@ -14,6 +14,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # NPM_TOKEN is stored as a secret on the `production` environment, so the
+    # job must opt into that environment to read it.
+    environment: production
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
