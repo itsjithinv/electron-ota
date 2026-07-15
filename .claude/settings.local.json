@@ -7,7 +7,12 @@
       "Bash(pnpm install *)",
       "Bash(pnpm format:check)",
       "Bash(pnpm lint *)",
-      "Bash(npx prettier *)"
+      "Bash(npx prettier *)",
+      "Bash(pnpm add *)",
+      "Bash(pnpm run *)",
+      "Bash(chmod +x .husky/commit-msg)",
+      "Bash(pnpm exec *)",
+      "Bash(echo \"exit: $?\")"
     ]
   }
 }
