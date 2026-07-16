@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>electron-ota — safe renderer OTA updates for Electron</title>
+    <meta
+      name="description"
+      content="Ship Electron renderer updates in minutes through a signed, health-checked, auto-rolling-back OTA channel. Full binary updates only when the shell changes."
+    />
+    <meta property="og:title" content="electron-ota" />
+    <meta
+      property="og:description"
+      content="Deploy renderer updates to Electron apps safely. Use full app updates only when the shell changes."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%230f1115' stroke='%234f8cff' stroke-width='8'/%3E%3Cpath d='M50 26v32M36 44l14 14 14-14' stroke='%234f8cff' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #0d0f14;
+        --bg-2: #12151c;
+        --panel: #171a22;
+        --panel-2: #1d212b;
+        --border: #2a2f3b;
+        --text: #e8eaf0;
+        --muted: #9aa3b5;
+        --accent: #4f8cff;
+        --accent-2: #7db0ff;
+        --ok: #3fb96f;
+        --warn: #e0a63e;
+        --bad: #e05d5d;
+        --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 76px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.65 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      a {
+        color: var(--accent-2);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        padding: 0.1rem 0.35rem;
+        border-radius: 5px;
+      }
+      pre {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1rem 1.25rem;
+        overflow-x: auto;
+        line-height: 1.55;
+      }
+      pre code {
+        background: none;
+        border: none;
+        padding: 0;
+        font-size: 0.88rem;
+      }
+      .wrap {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+
+      /* ---- nav ---- */
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(13, 15, 20, 0.85);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--border);
+      }
+      nav .wrap {
+        display: flex;
+        align-items: center;
+        gap: 1.4rem;
+        height: 60px;
+      }
+      .brand {
+        font-weight: 800;
+        font-size: 1.05rem;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+      }
+      .brand svg {
+        width: 22px;
+        height: 22px;
+      }
+      nav .links {
+        display: flex;
+        gap: 1.1rem;
+        margin-left: auto;
+        font-size: 0.92rem;
+      }
+      nav .links a {
+        color: var(--muted);
+      }
+      nav .links a:hover {
+        color: var(--text);
+        text-decoration: none;
+      }
+      @media (max-width: 760px) {
+        nav .links a:not(.gh) {
+          display: none;
+        }
+      }
+
+      /* ---- hero ---- */
+      header {
+        padding: 5.5rem 0 4rem;
+        background:
+          radial-gradient(ellipse 60% 50% at 70% -10%, rgba(79, 140, 255, 0.16), transparent),
+          radial-gradient(ellipse 50% 40% at 20% 0%, rgba(63, 185, 111, 0.08), transparent);
+        border-bottom: 1px solid var(--border);
+      }
+      h1.tagline {
+        font-size: clamp(2rem, 5vw, 3.1rem);
+        line-height: 1.15;
+        margin: 0 0 1rem;
+        letter-spacing: -0.02em;
+        max-width: 21ch;
+      }
+      h1 .hl {
+        color: var(--accent);
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 1.12rem;
+        max-width: 58ch;
+        margin: 0 0 2rem;
+      }
+      .badges {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.6rem;
+      }
+      .badges img {
+        height: 20px;
+      }
+      .cta {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin: 1.6rem 0 0;
+      }
+      .btn {
+        display: inline-block;
+        padding: 0.65rem 1.25rem;
+        border-radius: 9px;
+        font-weight: 650;
+        font-size: 0.95rem;
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: #fff;
+      }
+      .btn.primary:hover {
+        filter: brightness(1.12);
+        text-decoration: none;
+      }
+      .btn.ghost {
+        border: 1px solid var(--border);
+        color: var(--text);
+        background: var(--panel);
+      }
+      .btn.ghost:hover {
+        border-color: var(--accent);
+        text-decoration: none;
+      }
+      .hero-install {
+        margin-top: 2.2rem;
+        max-width: 620px;
+      }
+      .hero-install pre {
+        margin: 0;
+      }
+      .comment {
+        color: var(--muted);
+      }
+      .prompt {
+        color: var(--ok);
+      }
+
+      /* ---- sections ---- */
+      section {
+        padding: 4rem 0 1rem;
+      }
+      .kicker {
+        color: var(--accent);
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.78rem;
+        margin: 0 0 0.4rem;
+      }
+      h2 {
+        font-size: 1.75rem;
+        letter-spacing: -0.01em;
+        margin: 0 0 0.6rem;
+      }
+      .lede {
+        color: var(--muted);
+        max-width: 64ch;
+        margin: 0 0 2rem;
+      }
+
+      .grid {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        margin: 2rem 0;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1.15rem 1.25rem;
+      }
+      .card h3 {
+        margin: 0 0 0.4rem;
+        font-size: 1.02rem;
+        display: flex;
+        gap: 0.5rem;
+        align-items: baseline;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+      .card .em {
+        color: var(--text);
+      }
+      .ico {
+        font-size: 1.05rem;
+      }
+
+      .diagram {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1.25rem;
+        margin: 1.75rem 0;
+        overflow-x: auto;
+      }
+      .diagram .mermaid {
+        display: flex;
+        justify-content: center;
+        min-width: 560px;
+      }
+      .caption {
+        color: var(--muted);
+        font-size: 0.86rem;
+        text-align: center;
+        margin: 0.75rem 0 0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+        margin: 1.5rem 0;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      th {
+        text-align: left;
+        color: var(--muted);
+        font-weight: 650;
+        padding: 0.6rem 0.9rem;
+        border-bottom: 1px solid var(--border);
+        background: var(--panel-2);
+        white-space: nowrap;
+      }
+      td {
+        padding: 0.55rem 0.9rem;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      .yes {
+        color: var(--ok);
+      }
+      .no {
+        color: var(--muted);
+      }
+      .tbl-scroll {
+        overflow-x: auto;
+      }
+
+      .split {
+        display: grid;
+        gap: 1.5rem;
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+      }
+      @media (max-width: 860px) {
+        .split {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        margin-top: 4rem;
+        padding: 2.5rem 0 3rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      footer .wrap {
+        display: flex;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      footer .spacer {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="wrap">
+        <a class="brand" href="#">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="#4f8cff" stroke-width="8" />
+            <path
+              d="M50 26v32M36 44l14 14 14-14"
+              stroke="#4f8cff"
+              stroke-width="9"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          electron-ota
+        </a>
+        <div class="links">
+          <a href="#how">How it works</a>
+          <a href="#safety">Safety</a>
+          <a href="#cli">CLI</a>
+          <a href="#hosting">Hosting</a>
+          <a href="#docs">Docs</a>
+          <a class="gh" href="https://github.com/itsjithinv/electron-ota">GitHub ↗</a>
+        </div>
+      </div>
+    </nav>
+
+    <header>
+      <div class="wrap">
+        <h1 class="tagline">Ship your Electron UI in <span class="hl">minutes</span>, not release cycles.</h1>
+        <p class="sub">
+          <strong>electron-ota</strong> is an open-source over-the-air update system for Electron renderer
+          bundles — think Expo Updates, but for Electron. Signed, health-checked, auto-rolling-back renderer
+          OTAs; full binary updates only when the shell itself changes.
+        </p>
+        <div class="badges">
+          <img alt="npm" src="https://img.shields.io/npm/v/%40electron-ota%2Felectron?label=%40electron-ota%2Felectron&color=4f8cff" />
+          <img alt="npm cli" src="https://img.shields.io/npm/v/%40electron-ota%2Fcli?label=%40electron-ota%2Fcli&color=4f8cff" />
+          <img alt="license" src="https://img.shields.io/badge/license-MIT-3fb96f" />
+          <img alt="CI" src="https://github.com/itsjithinv/electron-ota/actions/workflows/ci.yml/badge.svg" />
+        </div>
+        <div class="hero-install">
+          <pre><code><span class="prompt">$</span> npm install @electron-ota/electron
+<span class="prompt">$</span> npx @electron-ota/cli init          <span class="comment"># config + Ed25519 signing keypair</span>
+<span class="prompt">$</span> npx electron-ota update --channel production
+<span class="prompt">$</span> npx electron-ota rollback production <span class="comment"># undo a bad deploy, fleet-wide</span></code></pre>
+        </div>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/getting-started.md">Get started in 20 minutes</a>
+          <a class="btn ghost" href="https://github.com/itsjithinv/electron-ota">Star on GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <section id="paths">
+      <div class="wrap">
+        <p class="kicker">The model</p>
+        <h2>Two update paths, one honest boundary</h2>
+        <p class="lede">
+          Renderer code ships over the air as signed, immutable bundles. Shell code — main process, preload,
+          native modules, Electron itself — ships through your normal installers. An opaque
+          <code>runtimeVersion</code> string names the contract between them, and the SDK refuses any OTA built
+          for a different runtime. That single rule is what makes OTA safe.
+        </p>
+        <div class="diagram">
+          <pre class="mermaid">
+flowchart LR
+  A(["You changed code"]) --> B{"main / preload /<br/>native modules /<br/>Electron version?"}
+  B -->|"no — renderer only"| OTA["<b>Renderer OTA</b><br/>electron-ota update<br/>⏱ minutes to the fleet"]
+  B -->|"yes — shell contract"| BIN["<b>Full binary update</b><br/>bump runtimeVersion<br/>electron-builder / forge + electron-updater"]
+  OTA --> S["signed bundle → channel"]
+  BIN --> RB["electron-ota release-binary<br/>registers appVersion ↔ runtime"]
+  S -.->|"shell too old?"| REQ["SDK surfaces<br/><i>binary-update-required</i>"]
+  REQ -.-> BIN
+          </pre>
+          <p class="caption">
+            The decision every change goes through — and the CLI warns you if Electron changed while
+            <code>runtimeVersion</code> didn't.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="wrap">
+        <p class="kicker">Features</p>
+        <h2>Everything between “built the renderer” and “fleet is running it”</h2>
+        <div class="grid">
+          <div class="card">
+            <h3><span class="ico">🔏</span>Signed end-to-end</h3>
+            <p>
+              Ed25519 over RFC 8785 canonical JSON, signed in <span class="em">your CI</span>. Servers and CDNs
+              store and relay — they can never mint. sha256 verified while bytes stream in, signature
+              re-verified before staging.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🩺</span>Health-checked promotion</h3>
+            <p>
+              A staged update boots in <span class="em">probation</span> and must call
+              <code>markHealthy()</code>. Crash counters persist <span class="em">before</span> pending code
+              runs, so even hard crashes are counted.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">↩️</span>Automatic rollback</h3>
+            <p>
+              N failed boots → the update is discarded, <span class="em">blacklisted</span>, and the last good
+              version boots. A broken release costs each device ~20 seconds, then it heals itself.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🎯</span>Deterministic rollouts</h3>
+            <p>
+              <code>sha256(deviceId ‖ updateId) mod 100</code> — a 10% canary serves the same 10% on every
+              check, widens monotonically, and no device is first in line for every rollout.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">📦</span>Bundles are opaque bytes</h3>
+            <p>
+              React, Vue, Svelte, minified, code-split, obfuscated — the pipeline zips, hashes, signs, and
+              serves. It never parses your output.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🗂️</span>Atomic activation</h3>
+            <p>
+              Updates live in immutable directories; activation is a pointer swap in
+              <code>state.json</code> (write → fsync → rename). Corrupt state degrades to the embedded bundle —
+              the app <span class="em">always starts</span>.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🛡️</span>Anti-downgrade built in</h3>
+            <p>
+              Monotonic per-channel <span class="em">sequence</span> numbers, channel + project pinning inside
+              the signature, expiring one-shot rollback directives — a hijacked CDN can only withhold, never
+              replay or forge.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">📊</span>Release-ops dashboard</h3>
+            <p>
+              Channels, rollout slider, adoption %, boot-failure rates, immutable deployment history, and a
+              rollback button with a required reason — served by the API itself.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <p class="kicker">How it works</p>
+        <h2>From <code>update --channel production</code> to a healthy fleet</h2>
+        <div class="diagram">
+          <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant CI as CLI / CI
+  participant Host as Update host<br/>(static tree · cloud API · CDN)
+  participant SDK as Installed app (SDK)
+  participant R as Renderer
+
+  CI->>CI: deterministic zip · sha256 · sign (Ed25519, key never leaves CI)
+  CI->>Host: publish bundle + signed manifest, repoint channel
+  SDK->>Host: GET .../{channel}/{platform}/{arch}/{runtime}/manifest.json
+  Host-->>SDK: signed check response (ETag/304, rollout-bucketed)
+  SDK->>SDK: verify signature · compatibility gate · sequence ≥ last accepted
+  SDK->>Host: download bundle (resumable, sha256 streamed)
+  SDK->>SDK: re-verify · extract (traversal/symlink-proof) · stage pending
+  Note over SDK,R: app restarts — bootAttempts persisted BEFORE pending code runs
+  SDK->>R: boot pending via app://bundle (PROBATION, watchdog armed)
+  R-->>SDK: markHealthy()
+  SDK->>SDK: promote pending → current (atomic pointer swap)
+  SDK--)Host: telemetry: promoted / health_ok (fire-and-forget)
+          </pre>
+          <p class="caption">Every verification runs on-device even when the server already filtered — the host is never trusted.</p>
+        </div>
+
+        <div class="diagram">
+          <pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> Idle
+  Idle --> Checking: check
+  Checking --> Idle: noUpdate · incompatible · blacklisted
+  Checking --> Downloading: signed update accepted
+  Downloading --> Verifying: bytes complete
+  Verifying --> Staged: sha256 ✓ signature ✓ compat ✓
+  Verifying --> Failed: any mismatch → artifact deleted
+  Failed --> Checking: retry
+  Staged --> Probation: restart (bootAttempts persisted first)
+  Probation --> Current: markHealthy()
+  Probation --> Probation: crash / watchdog → relaunch (attempts < max)
+  Probation --> RolledBack: attempts exhausted
+  RolledBack --> Current: boot previous or embedded · blacklist updateId
+          </pre>
+          <p class="caption">
+            The update lifecycle. <b>Probation → RolledBack</b> is the path that turns “white screen forever”
+            into ~20 seconds of self-healing.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <div class="wrap">
+        <p class="kicker">Security model</p>
+        <h2>What compromise actually buys an attacker</h2>
+        <p class="lede">
+          The signing key lives in your CI — never in the app, never on the update server. Everything else
+          follows from that.
+        </p>
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>If this is compromised…</th>
+                <th>…the attacker can</th>
+                <th>…but cannot</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Update server / CDN</td>
+                <td>withhold updates (freeze the fleet)</td>
+                <td>
+                  execute unsigned code, alter a byte, forge a rollback directive, replay an old update as a
+                  downgrade, or cross-serve another channel/project
+                </td>
+              </tr>
+              <tr>
+                <td>Dashboard / API token</td>
+                <td>repoint channels at older <em>signed</em> updates, change rollouts</td>
+                <td>make devices run unsigned code, or roll back to embedded (needs a signed directive — CLI only)</td>
+              </tr>
+              <tr>
+                <td>Your private key</td>
+                <td colspan="2">game over — rotate immediately; <code>keys rotate</code> prints the runbook</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <h3><span class="ico">🚪</span>Renderer can signal, never install</h3>
+            <p>
+              The preload bridge exposes exactly <code>markHealthy</code>, <code>onUpdateStaged</code>,
+              <code>getVersions</code>. OTA-delivered code cannot influence what gets installed.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🧨</span>Hostile-archive proof</h3>
+            <p>
+              Zip path traversal, absolute paths, and symlinks are rejected at extraction; the
+              <code>app://</code> handler re-confines every request and refuses symlinks at serve time.
+            </p>
+          </div>
+          <div class="card">
+            <h3><span class="ico">🔑</span>Key hygiene enforced</h3>
+            <p>
+              The CLI refuses world-readable or git-tracked key files; CI signs via
+              <code>ELECTRON_OTA_PRIVATE_KEY</code> or AWS Secrets Manager.
+            </p>
+          </div>
+        </div>
+        <p>
+          Full details:
+          <a href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/security-model.md">security model</a>
+          ·
+          <a href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/runtime-version.md">the runtimeVersion guide</a>
+          (read this one).
+        </p>
+      </div>
+    </section>
+
+    <section id="arch">
+      <div class="wrap">
+        <p class="kicker">Architecture</p>
+        <h2>Protocol-first, correctness in one place</h2>
+        <p class="lede">
+          The wire protocol is the product: static hosting, the cloud API, and any third-party server implement
+          the same spec. Every correctness-sensitive rule — schemas, signing, the compatibility gate, the boot
+          state machine, rollout bucketing — lives once, in pure functions, shared by client and server.
+        </p>
+        <div class="diagram">
+          <pre class="mermaid">
+flowchart TB
+  subgraph pkg ["packages (published to npm)"]
+    core["<b>@electron-ota/core</b><br/>manifests · JCS · Ed25519 · compat gate<br/>state machine · rollout bucketing"]
+    sdk["<b>@electron-ota/electron</b><br/>storage · download · app:// serving<br/>probation · rollback · telemetry"]
+    cli["<b>@electron-ota/cli</b><br/>init · keys · update · promote<br/>rollout · rollback · sync · release-binary"]
+    contract["<b>@electron-ota/server-contract</b><br/>device + management API schemas"]
+  end
+  subgraph selfhost ["apps (self-hostable)"]
+    api["<b>cloud-api</b><br/>Fastify · Postgres/PGlite · fs or S3 blobs<br/>rollouts · metrics · immutable history"]
+    dash["<b>dashboard</b><br/>React · served by cloud-api"]
+  end
+  sdk --> core
+  cli --> core
+  cli --> contract
+  contract --> core
+  api --> contract
+  api --> core
+  dash --> api
+  device(["Electron app fleet"]) --> sdk
+  cicd(["Your CI"]) --> cli
+  cli -->|"static tree"| host[("any static host / CDN")]
+  cli -->|"cloud mode"| api
+  sdk -->|"same wire protocol"| host
+  sdk --> api
+          </pre>
+          <p class="caption">One protocol, two hosting tiers, zero trust in the host.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="cli">
+      <div class="wrap">
+        <p class="kicker">Tooling</p>
+        <h2>The CLI, end to end</h2>
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>What it does</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>init</code></td><td>Scaffold config, generate the Ed25519 keypair (0600, gitignored), print the SDK snippet</td></tr>
+              <tr><td><code>update --channel &lt;ch&gt;</code></td><td>Deterministic zip → sign → publish; refuses to publish if the signature won't verify against your configured public key. <code>--rollout 10</code> for canaries (cloud)</td></tr>
+              <tr><td><code>promote &lt;id&gt; --channel &lt;ch&gt;</code></td><td>Point another channel at the <em>same signed bytes</em> you already tested</td></tr>
+              <tr><td><code>rollout &lt;ch&gt; --percent 50</code></td><td>Widen or pause the active deployment's rollout</td></tr>
+              <tr><td><code>rollback &lt;ch&gt;</code></td><td>Previous update, <code>--to &lt;id&gt;</code>, or <code>--to embedded</code> (a signed directive)</td></tr>
+              <tr><td><code>sync s3://bucket/path</code></td><td>Ordered static-tree deploy: immutable content first, channel pointers last, correct Cache-Control on each</td></tr>
+              <tr><td><code>release-binary</code></td><td>Register appVersion ↔ runtimeVersion metadata for full binary releases</td></tr>
+              <tr><td><code>keys generate · rotate</code></td><td>Key lifecycle, with the rotation runbook printed</td></tr>
+              <tr><td><code>channel · status · login · cloud-setup</code></td><td>Inspect history and wire up cloud mode</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Plus the guardrail that matters: publish warns loudly when your Electron version changed since the
+          last release but <code>runtimeVersion</code> didn't.
+        </p>
+      </div>
+    </section>
+
+    <section id="hosting">
+      <div class="wrap">
+        <p class="kicker">Hosting</p>
+        <h2>Static files today, one container when you want more</h2>
+        <p class="lede">Same wire protocol either way — migrating is a one-line <code>updateUrl</code> change in your app.</p>
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Tier 1 — static tree</th>
+                <th>Tier 2 — cloud-api</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Infrastructure</td><td>Any web server, S3, CDN, GitHub Pages</td><td>One container (Docker Compose: Postgres + API + dashboard) — or a single process on embedded PGlite</td></tr>
+              <tr><td>Signed updates, channels, device-side rollback</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td>Promote / rollback / history via CLI</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td>Percentage rollouts</td><td class="no">— (a static file can't bucket devices)</td><td class="yes">✓ deterministic per device</td></tr>
+              <tr><td>Adoption + failure metrics, dashboard</td><td class="no">—</td><td class="yes">✓ with authenticated, rate-limited ingest</td></tr>
+              <tr><td>Bundle storage</td><td>your host</td><td>local disk or S3/MinIO/R2 with presigned uploads + CDN redirects</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre><code><span class="comment"># the entire tier-2 install:</span>
+<span class="prompt">$</span> ELECTRON_OTA_ADMIN_TOKEN=$(openssl rand -hex 24) docker compose up --build</code></pre>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="wrap">
+        <p class="kicker">Quickstart</p>
+        <h2>The whole integration is one file</h2>
+        <div class="split">
+          <div>
+            <pre><code><span class="comment">// main process — create BEFORE app ready</span>
+const { createElectronOtaUpdater } =
+  require('@electron-ota/electron');
+
+const updater = createElectronOtaUpdater({
+  appVersion: app.getVersion(),
+  runtimeVersion: 'runtime-1',
+  channel: 'production',
+  updateUrl: 'https://updates.example.com',
+  publicKey: '&lt;from electron-ota init&gt;',
+  embeddedBundlePath:
+    path.join(process.resourcesPath, 'renderer'),
+});
+
+app.whenReady().then(async () => {
+  const { url } = await updater.start();
+  win.loadURL(url); <span class="comment">// app://bundle/index.html</span>
+
+  const check = await updater.checkForRendererUpdate();
+  if (check.status === 'update-available') {
+    await updater.downloadRendererUpdate();
+    await updater.activateOnNextLaunch();
+  }
+});</code></pre>
+          </div>
+          <div>
+            <pre><code><span class="comment">// renderer — the line that makes updates safe:</span>
+<span class="comment">// after your first meaningful successful render</span>
+await window.electronOta.markHealthy();
+
+window.electronOta.onUpdateStaged((u) =>
+  showRestartBanner(u.rendererVersion));</code></pre>
+            <p style="color: var(--muted); font-size: 0.92rem">
+              That's the full contract. No health call → no promotion → automatic rollback. The
+              <a href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/getting-started.md">20-minute tutorial</a>
+              takes you from an empty directory to watching a deliberately broken release heal itself — entirely
+              on your machine.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs">
+      <div class="wrap">
+        <p class="kicker">Documentation</p>
+        <h2>Guides</h2>
+        <div class="grid">
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/getting-started.md">
+            <h3><span class="ico">🚀</span>Getting started</h3>
+            <p>Zero to your first rollback, fully local — no accounts, no certificates, ~20 minutes.</p>
+          </a>
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/runtime-version.md">
+            <h3><span class="ico">⭐</span>The runtimeVersion guide</h3>
+            <p>The one concept that keeps OTA safe. If you read a single page, read this.</p>
+          </a>
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/security-model.md">
+            <h3><span class="ico">🔐</span>Security model</h3>
+            <p>Signing, anti-downgrade sequences, key backends, and exactly what compromise buys.</p>
+          </a>
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/self-hosting.md">
+            <h3><span class="ico">🏠</span>Self-hosting</h3>
+            <p>Static tier with ordered S3 sync; cloud tier with Docker Compose, S3 blobs, CDN notes.</p>
+          </a>
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/guides/binary-updates.md">
+            <h3><span class="ico">📦</span>Binary updates</h3>
+            <p>The electron-updater adapter, release flows, and the Mac App Store caveat.</p>
+          </a>
+          <a class="card" href="https://github.com/itsjithinv/electron-ota/blob/main/docs/protocol.md">
+            <h3><span class="ico">📜</span>Protocol spec</h3>
+            <p>The normative wire contract — implement your own server against it if you like.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        <span>MIT licensed.</span>
+        <a href="https://github.com/itsjithinv/electron-ota">GitHub</a>
+        <a href="https://www.npmjs.com/package/@electron-ota/electron">npm</a>
+        <a href="https://github.com/itsjithinv/electron-ota/blob/main/docs/DESIGN.md">Design doc</a>
+        <span class="spacer"></span>
+        <span>Deploy renderer updates safely. Full app updates only when the shell changes.</span>
+      </div>
+    </footer>
+
+    <script type="module">
+      import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+      mermaid.initialize({
+        startOnLoad: true,
+        securityLevel: 'loose',
+        theme: 'base',
+        themeVariables: {
+          darkMode: true,
+          background: '#171a22',
+          primaryColor: '#1d2434',
+          primaryTextColor: '#e8eaf0',
+          primaryBorderColor: '#4f8cff',
+          secondaryColor: '#1d212b',
+          tertiaryColor: '#171a22',
+          lineColor: '#9aa3b5',
+          textColor: '#e8eaf0',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          fontSize: '14px',
+          noteBkgColor: '#2a2f3b',
+          noteTextColor: '#e8eaf0',
+          noteBorderColor: '#4f8cff',
+          actorBkg: '#1d2434',
+          actorBorder: '#4f8cff',
+          actorTextColor: '#e8eaf0',
+          signalColor: '#9aa3b5',
+          signalTextColor: '#c7cdd9',
+          labelBoxBkgColor: '#1d2434',
+          labelBoxBorderColor: '#4f8cff',
+          labelTextColor: '#e8eaf0',
+          loopTextColor: '#e8eaf0',
+          activationBkgColor: '#2a2f3b',
+          sequenceNumberColor: '#0d0f14',
+          clusterBkg: '#12151c',
+          clusterBorder: '#2a2f3b',
+          edgeLabelBackground: '#171a22',
+        },
+      });
+    </script>
+  </body>
+</html>
