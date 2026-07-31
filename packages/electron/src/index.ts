@@ -11,6 +11,7 @@ export {
   type CheckResult,
   type DownloadResult,
   type ActivateResult,
+  type ActivateNowResult,
   type StartResult,
   type UpdaterState,
 } from './updater';

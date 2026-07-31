@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
+  beginProbation,
   createInitialSessionState,
   discardPending,
   IllegalTransitionError,
@@ -102,6 +103,21 @@ export type DownloadResult =
 export type ActivateResult =
   { status: 'staged'; manifest: UpdateManifest } | { status: 'busy'; code: BusyCode };
 
+/** Outcome of activating the staged update inside the running process. */
+export type ActivateNowResult =
+  | {
+      status: 'activated';
+      updateId: string;
+      /** URL to load when serving through the bundle protocol. */
+      url: string;
+      /** Absolute directory of the now-active bundle, for apps that load files directly. */
+      bundlePath: string;
+      /** Manifest entrypoint, relative to `bundlePath`. */
+      entrypoint: string;
+    }
+  | { status: 'already-active'; updateId: string }
+  | { status: 'rolled-back'; updateId: string; reason: string };
+
 export interface StartResult {
   /** URL to pass to `BrowserWindow.loadURL()`. */
   url: string;
@@ -130,6 +146,12 @@ export interface ElectronOtaUpdater {
   cancelDownload(): boolean;
   activateOnNextLaunch(): Promise<ActivateResult>;
   restartToApply(): void;
+  /**
+   * Activate the staged update without restarting. The caller must load the
+   * returned bundle immediately (recreating the window is preferred over
+   * reloading — it releases the outgoing bundle's file descriptors).
+   */
+  activateNow(): Promise<ActivateNowResult>;
   getState(): UpdaterState;
   markHealthy(): Promise<{ promoted: boolean }>;
   rollbackToPrevious(reason?: string): Promise<void>;
@@ -170,6 +192,25 @@ class Updater implements ElectronOtaUpdater {
   private watchdogTimer: NodeJS.Timeout | null = null;
   private probationSettled = false;
   private disposed = false;
+
+  /**
+   * Bundle root the protocol handler serves from. Mutable so activateNow() can
+   * re-point it without unregistering the scheme (unhandle/handle would not
+   * close response bodies already handed to Chromium).
+   */
+  private readonly bundleRootRef = { current: '' };
+  /**
+   * Every update whose files have been served during this process. Their
+   * descriptors may still be held by Chromium (streamed bodies, media
+   * elements, caches) even after a slot stops referencing them, and on Windows
+   * an open handle makes the directory undeletable — so GC must skip them
+   * until the next launch, when the handles die with the process.
+   */
+  private readonly servedUpdateIds = new Set<string>();
+  /** Retained so re-arming the watchdog does not stack duplicate listeners. */
+  private wcCreatedHandler:
+    | ((event: ElectronNamespace.Event, webContents: ElectronNamespace.WebContents) => void)
+    | null = null;
 
   private deviceId: string | null = null;
   private reporter: EventReporter | null = null;
@@ -323,8 +364,11 @@ class Updater implements ElectronOtaUpdater {
         ? ((await readStoredManifest(this.paths, boot.updateId))?.entrypoint ?? 'index.html')
         : this.opts.embeddedEntrypoint;
 
+    this.bundleRootRef.current = bundleRoot;
+    if (boot.type === 'update') this.servedUpdateIds.add(boot.updateId);
+
     const handler = createBundleProtocolHandler({
-      bundleRoot,
+      bundleRoot: () => this.bundleRootRef.current,
       host: this.opts.protocolHost,
       logger: this.logger,
     });
@@ -623,6 +667,95 @@ class Updater implements ElectronOtaUpdater {
     electron.app.exit(0);
   }
 
+  /**
+   * Activate the staged update in this running process, without relaunching.
+   *
+   * Call `activateOnNextLaunch()` first (that writes the `pending` slot), then
+   * this. It persists the incremented boot counter BEFORE returning — so the
+   * caller must load `result.url` / `result.bundlePath` immediately, and a
+   * crash before `markHealthy()` is still counted exactly as it would be on
+   * the restart path (retry, then rollback + blacklist at `maxBootAttempts`).
+   *
+   * The caller is responsible for showing the new bundle: destroy and recreate
+   * the window (preferred — a fresh renderer process releases the outgoing
+   * bundle's file descriptors) or reload it. Renderer state is lost either way,
+   * so this belongs behind an explicit user action, never an automatic timer.
+   *
+   * On return, probation is re-armed against the newly booted update, so
+   * `markHealthy()` promotes the right bundle.
+   */
+  async activateNow(): Promise<ActivateNowResult> {
+    this.assertStarted();
+    const started = this.started as StartResult;
+    const slots = this.mustSlots();
+    const pending = slots.pending;
+
+    if (!pending) {
+      throw new Error('activateNow: no pending update (call activateOnNextLaunch first)');
+    }
+    if (started.updateId === pending.updateId) {
+      return { status: 'already-active', updateId: pending.updateId };
+    }
+
+    // Exhausted its retries: activating again would just crash-loop in-session.
+    // Roll it back here instead, mirroring planBoot()'s decision.
+    if (pending.bootAttempts >= this.opts.maxBootAttempts) {
+      const failedId = pending.updateId;
+      const next = discardPending(slots, {
+        blacklist: { reason: 'boot-failed', createdAt: this.opts.now().toISOString() },
+      });
+      await this.persist(next);
+      this.emit('blacklisted', { updateId: failedId, reason: 'boot-failed' });
+      this.emit('rollback', { reason: 'boot-failed', updateId: failedId });
+      this.reporter?.report('rolled_back', failedId, { reason: 'boot-failed' });
+      return { status: 'rolled-back', updateId: failedId, reason: 'boot-failed' };
+    }
+
+    const updateId = pending.updateId;
+    const root = bundleDir(this.paths, updateId);
+    const entrypoint =
+      (await readStoredManifest(this.paths, updateId))?.entrypoint ?? 'index.html';
+
+    // Persisted BEFORE the caller loads any of the new bundle's code — this
+    // ordering is what makes crash-loop detection survive a hard crash.
+    await this.persist(beginProbation(slots));
+
+    // Both bundles stay GC-protected: the incoming one is live, and the
+    // outgoing one may still have descriptors open in the dying renderer.
+    if (started.updateId) this.servedUpdateIds.add(started.updateId);
+    this.servedUpdateIds.add(updateId);
+
+    // Re-point the protocol handler (no-op when the app loads files itself).
+    this.bundleRootRef.current = root;
+
+    // Re-seat the boot snapshot. Without this, markHealthy() compares the new
+    // pending id against the stale booted id, refuses to promote, and the next
+    // launch rolls back a perfectly healthy update.
+    this.started = {
+      url: `${this.opts.protocolScheme}://${this.opts.protocolHost}/${entrypoint}`,
+      mode: 'update',
+      updateId,
+      probation: true,
+    };
+    this.probationSettled = false;
+    try {
+      this.armProbationWatchdog(getElectron());
+    } catch (error) {
+      // No Electron runtime (unit tests). The slot state above is already
+      // persisted, so crash accounting is intact either way.
+      this.logger.warn('could not re-arm probation watchdog', { error: String(error) });
+    }
+
+    this.logger.info('update activated in-session', { updateId, bundlePath: root });
+    return {
+      status: 'activated',
+      updateId,
+      url: this.started.url,
+      bundlePath: root,
+      entrypoint,
+    };
+  }
+
   // ------------------------------------------------------------------ health
 
   async markHealthy(): Promise<{ promoted: boolean }> {
@@ -660,6 +793,9 @@ class Updater implements ElectronOtaUpdater {
   }
 
   private armProbationWatchdog(electron: ElectronApi): void {
+    // Re-arming (live activation) must not stack listeners: a stale closure
+    // would settle probation for an update that is no longer booted.
+    this.disarmWatchdog();
     this.probationSettled = false;
     this.watchdogTimer = setTimeout(() => {
       void this.failProbation('health-check-timeout');
@@ -672,13 +808,16 @@ class Updater implements ElectronOtaUpdater {
     // the probation.
     const isBundleContents = (webContents: ElectronNamespace.WebContents): boolean => {
       try {
-        return isBundleUrl(webContents.getURL(), this.opts.protocolScheme, this.opts.protocolHost);
+        return this.matchesBundleUrl(webContents.getURL());
       } catch {
         return false;
       }
     };
 
-    electron.app.on('web-contents-created', (_event, webContents) => {
+    const onWebContentsCreated = (
+      _event: ElectronNamespace.Event,
+      webContents: ElectronNamespace.WebContents,
+    ): void => {
       webContents.on('render-process-gone', (_e, details) => {
         if (!isBundleContents(webContents)) return;
         void this.failProbation(`render-process-gone:${details.reason}`);
@@ -691,9 +830,25 @@ class Updater implements ElectronOtaUpdater {
           void this.markHealthy();
         });
       }
-    });
+    };
+
+    this.wcCreatedHandler = onWebContentsCreated;
+    electron.app.on('web-contents-created', onWebContentsCreated);
     // Windows created before start() resolved (uncommon) are not watched for
     // crashes; the watchdog timeout still covers them.
+  }
+
+  /**
+   * Whether a URL belongs to the renderer bundle. Defaults to the protocol
+   * scheme/host; apps that load the staged bundle themselves (e.g. `loadFile`
+   * to keep a `file://` origin) supply their own predicate, without which no
+   * URL matches and crash detection silently stops working.
+   */
+  private matchesBundleUrl(url: string | null | undefined): boolean {
+    if (this.opts.bundleUrlPredicate) {
+      return url ? this.opts.bundleUrlPredicate(url) : false;
+    }
+    return isBundleUrl(url, this.opts.protocolScheme, this.opts.protocolHost);
   }
 
   /**
@@ -720,6 +875,14 @@ class Updater implements ElectronOtaUpdater {
     if (this.watchdogTimer) {
       clearTimeout(this.watchdogTimer);
       this.watchdogTimer = null;
+    }
+    if (this.wcCreatedHandler) {
+      try {
+        getElectron().app.off('web-contents-created', this.wcCreatedHandler);
+      } catch {
+        /* electron unavailable (unit tests) */
+      }
+      this.wcCreatedHandler = null;
     }
   }
 
@@ -939,6 +1102,10 @@ class Updater implements ElectronOtaUpdater {
    */
   private protectedUpdateIds(): Set<string> {
     const ids = new Set<string>(this.inflightDownloads);
+    // Anything served this process, not just the currently booted bundle: after
+    // a live swap the outgoing bundle's descriptors may still be open, and
+    // deleting it would fail (Windows) or unmap files under a live renderer.
+    for (const id of this.servedUpdateIds) ids.add(id);
     if (this.started?.updateId) ids.add(this.started.updateId);
     if (this.readyToStage) ids.add(this.readyToStage);
     return ids;

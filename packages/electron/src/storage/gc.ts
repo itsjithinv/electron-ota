@@ -10,6 +10,7 @@ import {
 
 import { bundleDir, updateDir, updateManifestFile, type OtaPaths } from '../paths';
 import type { Logger } from '../util/logger';
+import { isTransientRenameError, withRetries } from '../util/retry';
 
 function referencedUpdateIds(state: SlotState): Set<string> {
   const ids = new Set<string>();
@@ -41,14 +42,29 @@ export async function collectGarbage(
 
   for (const entry of await listDir(paths.updatesDir)) {
     if (referenced.has(entry)) continue;
-    // fs.rm retries transient Windows EBUSY/EPERM (antivirus) internally.
-    await fs.rm(path.join(paths.updatesDir, entry), {
-      recursive: true,
-      force: true,
-      maxRetries: 4,
-      retryDelay: 100,
-    });
-    deleted.push(entry);
+    // fs.rm's own maxRetries does not cover EACCES, which Windows raises while
+    // antivirus/indexers (or a renderer that has not fully released the bundle)
+    // hold a handle. A failed delete is not fatal — the directory is
+    // unreferenced, so the next launch retries it — but it must be logged
+    // rather than swallowed, or a leaking store looks like a working one.
+    try {
+      await withRetries(
+        () =>
+          fs.rm(path.join(paths.updatesDir, entry), {
+            recursive: true,
+            force: true,
+            maxRetries: 4,
+            retryDelay: 100,
+          }),
+        { isTransient: isTransientRenameError },
+      );
+      deleted.push(entry);
+    } catch (error) {
+      logger.warn('could not delete unreferenced update dir; will retry next launch', {
+        updateId: entry,
+        error: String(error),
+      });
+    }
   }
 
   for (const entry of await listDir(paths.downloadsDir)) {
@@ -195,7 +211,20 @@ export async function repairBootTarget(
       break; // defensive: planBoot only ever boots pending or current
     }
 
-    await fs.rm(updateDir(paths, badId), { recursive: true, force: true }).catch(() => undefined);
+    // Best-effort, but never silent: if the corrupt dir survives (a handle is
+    // held, or permissions changed) the next check re-stages the same updateId
+    // into a directory that still has junk in it.
+    try {
+      await withRetries(
+        () => fs.rm(updateDir(paths, badId), { recursive: true, force: true }),
+        { isTransient: isTransientRenameError },
+      );
+    } catch (error) {
+      logger.warn('could not delete corrupt update dir', {
+        updateId: badId,
+        error: String(error),
+      });
+    }
     target = next.current;
   }
 
