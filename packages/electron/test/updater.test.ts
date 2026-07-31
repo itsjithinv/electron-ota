@@ -525,3 +525,131 @@ describe('isBundleUrl', () => {
     expect(isBundleUrl(null, 'app', 'bundle')).toBe(false);
   });
 });
+
+describe('activateNow', () => {
+  /** Puts a real bundle dir + stored manifest on disk for `updateId`. */
+  async function stageOnDisk(paths: OtaPaths, updateId: string, entrypoint = 'index.html') {
+    const dir = bundleDir(paths, updateId);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, entrypoint), '<html></html>');
+    await fs.writeFile(
+      path.join(paths.updatesDir, updateId, 'manifest.json'),
+      JSON.stringify({ manifest: makeManifest({ updateId, entrypoint }) }),
+    );
+  }
+
+  it('re-seats the boot snapshot so markHealthy promotes the newly booted update', async () => {
+    const { updater, paths } = await makeUpdater({
+      slots: { pending: { ...pendingRef('update_B'), bootAttempts: 0 } },
+      started: {
+        url: 'app://bundle/index.html',
+        mode: 'update',
+        updateId: 'update_A',
+        probation: false,
+      },
+    });
+    await stageOnDisk(paths, 'update_B');
+
+    const result = await updater.activateNow();
+
+    expect(result.status).toBe('activated');
+    expect(result.updateId).toBe('update_B');
+    expect(result.bundlePath).toBe(bundleDir(paths, 'update_B'));
+    // The boot snapshot must now describe update_B, not the outgoing update_A.
+    expect(updater.started.updateId).toBe('update_B');
+    expect(updater.started.probation).toBe(true);
+    // bootAttempts is incremented and persisted BEFORE the caller loads it.
+    expect(updater.slots.pending.bootAttempts).toBe(1);
+    const onDisk = JSON.parse(await fs.readFile(paths.stateFile, 'utf8'));
+    expect(onDisk.pending.bootAttempts).toBe(1);
+
+    // Without the re-seat this would refuse to promote and the next launch
+    // would roll back a healthy update.
+    expect(await updater.markHealthy()).toEqual({ promoted: true });
+    expect(updater.slots.current).toEqual({
+      type: 'update',
+      updateId: 'update_B',
+      rendererVersion: '1.1.0',
+    });
+  });
+
+  it('keeps the outgoing bundle GC-protected after the swap', async () => {
+    const { updater, paths } = await makeUpdater({
+      slots: { pending: { ...pendingRef('update_B'), bootAttempts: 0 } },
+      started: {
+        url: 'app://bundle/index.html',
+        mode: 'update',
+        updateId: 'update_A',
+        probation: false,
+      },
+    });
+    await stageOnDisk(paths, 'update_B');
+
+    await updater.activateNow();
+
+    // update_A's descriptors may still be held by the dying renderer.
+    const protectedIds: Set<string> = updater.protectedUpdateIds();
+    expect(protectedIds.has('update_A')).toBe(true);
+    expect(protectedIds.has('update_B')).toBe(true);
+  });
+
+  it('rolls back instead of activating when boot attempts are exhausted', async () => {
+    const { updater, paths } = await makeUpdater({
+      slots: { pending: { ...pendingRef('update_B'), bootAttempts: 2 } },
+      started: {
+        url: 'app://bundle/index.html',
+        mode: 'update',
+        updateId: 'update_A',
+        probation: false,
+      },
+    });
+    await stageOnDisk(paths, 'update_B');
+
+    const result = await updater.activateNow();
+
+    expect(result).toEqual({
+      status: 'rolled-back',
+      updateId: 'update_B',
+      reason: 'boot-failed',
+    });
+    expect(updater.slots.pending).toBeNull();
+    expect(updater.slots.blacklisted.map((b: { updateId: string }) => b.updateId)).toContain(
+      'update_B',
+    );
+  });
+
+  it('is a no-op when the pending update is already the booted one', async () => {
+    const { updater } = await makeUpdater({
+      slots: { pending: pendingRef('update_A') },
+      started: {
+        url: 'app://bundle/index.html',
+        mode: 'update',
+        updateId: 'update_A',
+        probation: true,
+      },
+    });
+
+    expect(await updater.activateNow()).toEqual({
+      status: 'already-active',
+      updateId: 'update_A',
+    });
+  });
+
+  it('throws when there is no pending update', async () => {
+    const { updater } = await makeUpdater();
+    await expect(updater.activateNow()).rejects.toThrow(/no pending update/);
+  });
+});
+
+describe('bundleUrlPredicate', () => {
+  it('lets a file:// host match its own bundle URLs', async () => {
+    const { updater } = await makeUpdater();
+    // Default predicate: app://bundle only.
+    expect(updater.matchesBundleUrl('file:///Users/x/bundle/index.html')).toBe(false);
+
+    updater.opts.bundleUrlPredicate = (url: string) => url.startsWith('file://');
+    expect(updater.matchesBundleUrl('file:///Users/x/bundle/index.html')).toBe(true);
+    expect(updater.matchesBundleUrl('devtools://devtools/inspector.html')).toBe(false);
+    expect(updater.matchesBundleUrl(null)).toBe(false);
+  });
+});

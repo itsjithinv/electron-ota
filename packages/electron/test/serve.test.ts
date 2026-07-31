@@ -99,3 +99,74 @@ describe('mimeTypeFor', () => {
     expect(mimeTypeFor('data.unknownext')).toBe('application/octet-stream');
   });
 });
+
+describe('bundle protocol handler — fd hygiene and live re-pointing', () => {
+  it('serves small files without leaving the directory locked', async () => {
+    const root = await tmpdir();
+    await fs.writeFile(path.join(root, 'index.html'), '<html>small</html>');
+    const handler = createBundleProtocolHandler({ bundleRoot: root, host: 'bundle', logger: silentLogger });
+
+    const res = await handler(new Request('app://bundle/index.html'));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('<html>small</html>');
+
+    // Body fully materialised, so nothing holds the file: the directory must be
+    // removable immediately (this is what breaks on Windows when a stream is
+    // handed to Chromium instead).
+    await fs.rm(root, { recursive: true, force: true });
+    await expect(fs.stat(root)).rejects.toThrow();
+  });
+
+  it('streams files above the in-memory threshold', async () => {
+    const root = await tmpdir();
+    const big = 'x'.repeat(4096);
+    await fs.writeFile(path.join(root, 'big.js'), big);
+    const handler = createBundleProtocolHandler({
+      bundleRoot: root,
+      host: 'bundle',
+      logger: silentLogger,
+      maxInMemoryBytes: 1024,
+    });
+
+    const res = await handler(new Request('app://bundle/big.js'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-length')).toBe(String(big.length));
+    expect(await res.text()).toBe(big);
+  });
+
+  it('follows a bundleRoot function so live activation can re-point it', async () => {
+    const oldRoot = await tmpdir();
+    const newRoot = await tmpdir();
+    await fs.writeFile(path.join(oldRoot, 'index.html'), 'OLD');
+    await fs.writeFile(path.join(newRoot, 'index.html'), 'NEW');
+
+    const ref = { current: oldRoot };
+    const handler = createBundleProtocolHandler({
+      bundleRoot: () => ref.current,
+      host: 'bundle',
+      logger: silentLogger,
+    });
+
+    expect(await (await handler(new Request('app://bundle/index.html'))).text()).toBe('OLD');
+    ref.current = newRoot;
+    expect(await (await handler(new Request('app://bundle/index.html'))).text()).toBe('NEW');
+  });
+
+  it('still enforces the host check and misses after re-pointing', async () => {
+    const root = await tmpdir();
+    await fs.writeFile(path.join(root, 'index.html'), 'NEW');
+    const handler = createBundleProtocolHandler({
+      bundleRoot: () => root,
+      host: 'bundle',
+      logger: silentLogger,
+    });
+
+    // Wrong host must not be served from the re-pointed root.
+    expect((await handler(new Request('app://other/index.html'))).status).toBe(404);
+    expect((await handler(new Request('app://bundle/missing.js'))).status).toBe(404);
+    // Traversal itself is enforced in resolveBundlePath (covered above): a
+    // Request can never carry `..` this far, since URL parsing normalises both
+    // the literal and percent-encoded forms before the handler runs.
+    expect((await handler(new Request('app://bundle/../index.html'))).status).toBe(200);
+  });
+});

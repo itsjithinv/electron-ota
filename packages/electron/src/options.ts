@@ -101,6 +101,18 @@ export interface ElectronOtaUpdaterOptions {
   /** Scheme/host of the bundle protocol. Default app://bundle. */
   protocolScheme?: string;
   protocolHost?: string;
+  /**
+   * Decides whether a webContents URL belongs to the renderer bundle. Probation
+   * health and crash signals are only honoured for URLs that pass — DevTools,
+   * splash windows and PDF viewers must never settle probation.
+   *
+   * Defaults to matching `<protocolScheme>://<protocolHost>`. Override it when
+   * the app loads the bundle itself instead of through the protocol handler
+   * (e.g. `loadFile()` on the staged directory to keep a `file://` origin, so
+   * existing localStorage/IndexedDB survive) — otherwise no URL matches and
+   * crash detection silently stops working.
+   */
+  bundleUrlPredicate?: (url: string) => boolean;
   logger?: Logger;
   /** Injectable for tests. */
   fetchImpl?: FetchLike;
@@ -132,6 +144,7 @@ export interface ResolvedOptions {
   registerScheme: boolean;
   protocolScheme: string;
   protocolHost: string;
+  bundleUrlPredicate?: (url: string) => boolean;
   logger?: Logger;
   fetchImpl?: FetchLike;
   storageDir?: string;
@@ -179,6 +192,9 @@ export function resolveOptions(options: ElectronOtaUpdaterOptions): ResolvedOpti
     registerScheme: options.registerScheme ?? true,
     protocolScheme: options.protocolScheme ?? 'app',
     protocolHost: options.protocolHost ?? 'bundle',
+    ...(options.bundleUrlPredicate !== undefined && {
+      bundleUrlPredicate: options.bundleUrlPredicate,
+    }),
     ...(options.logger !== undefined && { logger: options.logger }),
     ...(options.fetchImpl !== undefined && { fetchImpl: options.fetchImpl }),
     ...(options.storageDir !== undefined && { storageDir: options.storageDir }),
